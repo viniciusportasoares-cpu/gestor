@@ -14,8 +14,9 @@ Acessos criados (usuário / senha):
     comercial   / demo-comercial  Comercial
     financeiro  / demo-financeiro Financeiro
     rh          / demo-rh         RH
-    tecnico     / demo-tecnico    Técnico
-    visitante   / visitante       Visitante (vê tudo menos Equipe e Histórico)
+    tecnico     / demo-tecnico    Técnico (Marcos)
+    diego       / demo-diego      Técnico (Diego)
+    visitante  / visitante       Visitante (vê tudo menos Equipe e Histórico)
 """
 
 import random
@@ -75,6 +76,7 @@ ACESSOS = [
     ("financeiro", "demo-financeiro", "Tatiane Rocha", "financeiro"),
     ("rh", "demo-rh", "Helena Prado", "rh"),
     ("tecnico", "demo-tecnico", "Marcos Teixeira", "tecnico"),
+    ("diego", "demo-diego", "Diego Ramos", "tecnico"),
     ("visitante", "visitante", "Visitante", "visitante"),
 ]
 
@@ -142,10 +144,10 @@ class Command(BaseCommand):
             usuarios = self._acessos()
             instalacoes = self._clientes()
             self._pagamentos(instalacoes)
-            tecnicos = self._funcionarios(usuarios)
+            self._funcionarios(usuarios)
             self._contas_a_pagar()
             self._agenda(usuarios, instalacoes)
-            self._ordens(usuarios, instalacoes, tecnicos)
+            self._ordens(usuarios, instalacoes)
             # O histórico das criações acima é só "sistema criou": começa limpo
             Historico.objects.all().delete()
 
@@ -278,25 +280,21 @@ class Command(BaseCommand):
         dados = [
             # nome, cargo, escala, turno, entrada, saída, salário, login
             ("Marcos Teixeira", "Técnico de campo", "5x2", "diurno", h(8), h(17), "2600.00", "tecnico"),
-            ("Diego Ramos", "Técnico", "5x2", "diurno", h(8), h(17), "2400.00", None),
+            ("Diego Ramos", "Técnico", "5x2", "diurno", h(8), h(17), "2400.00", "diego"),
             ("Juliana Castro", "Atendente", "12x36", "diurno", h(7), h(19), "2100.00", None),
             ("Rafael Nunes", "Atendente", "12x36", "noturno", h(19), h(7), "2100.00", None),
             ("Paula Viana", "Auxiliar administrativa", "5x2", "diurno", h(8), h(17), "2000.00", None),
             ("Tatiane Rocha", "Assistente financeiro", "5x2", "diurno", h(9), h(18), "2300.00", "financeiro"),
             ("Bruno Lacerda", "Vendedor", "5x2", "diurno", h(9), h(18), "2200.00", "comercial"),
         ]
-        tecnicos = []
         for n, (nome, cargo, escala, turno, entrada, saida, salario, login) in enumerate(dados):
-            f = Funcionario.objects.create(
+            Funcionario.objects.create(
                 nome=nome, cargo=cargo, escala=escala, turno=turno, hora_entrada=entrada, hora_saida=saida,
                 data_admissao=somar_meses(self.hoje, -(6 + n * 5)),
                 plantao_referencia=self.hoje - timedelta(days=n % 2) if escala == "12x36" else None,
                 salario=D(salario), usuario=usuarios.get(login) if login else None,
                 optante_vt=n % 2 == 0, validacao="confirmado",
             )
-            if "Técnico" in cargo:
-                tecnicos.append(f)
-        return tecnicos
 
     def _contas_a_pagar(self):
         fixas = [
@@ -372,9 +370,10 @@ class Command(BaseCommand):
                 responsavel=resp, cliente=cliente, local=local, concluido=feito,
             )
 
-    def _ordens(self, usuarios, instalacoes, tecnicos):
+    def _ordens(self, usuarios, instalacoes):
         hoje = self.hoje
-        marcos, diego = tecnicos[0], tecnicos[1]
+        # O técnico da OS é o LOGIN da pessoa (perfil Técnico)
+        marcos, diego = usuarios["tecnico"], usuarios["diego"]
         com = usuarios["comercial"]
         inst = instalacoes
 
@@ -390,7 +389,7 @@ class Command(BaseCommand):
             return OrdemServico.objects.create(
                 tipo=tipos[tipo], situacao=situacao, prioridade=prioridade,
                 cliente=inst[i].cliente, instalacao=inst[i] if conta else None,
-                motivo=motivo, data_agendada=data, hora_agendada=hora, tecnico=tecnico,
+                motivo=motivo, data_agendada=data, hora_agendada=hora, tecnico_responsavel=tecnico,
                 solucao=solucao, data_conclusao=data if situacao == "concluida" else None,
                 repetir_meses=repetir, aberta_por=com,
             )

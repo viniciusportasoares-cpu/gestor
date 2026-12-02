@@ -31,10 +31,13 @@
         {% if not e_mes_atual %}<a class="link" href="?{% if setor %}setor={{ setor }}{% endif %}{% if so_meus %}&meus=1{% endif %}">Hoje</a>{% endif %}
       </div>
       <nav class="filtro-setor" aria-label="Mostrar só um setor">
+        {# O perfil Técnico só vê o setor dele: não tem o que escolher #}
+        {% if not so_tecnica %}
         <a href="?mes={{ mes }}{% if so_meus %}&meus=1{% endif %}" class="{% if not setor %}ativo{% endif %}">Todos</a>
         {% for chave, nome in setores %}{% if chave != "geral" %}
         <a href="?mes={{ mes }}&setor={{ chave }}{% if so_meus %}&meus=1{% endif %}" class="setor-{{ chave }} {% if setor == chave %}ativo{% endif %}"><span class="ponto"></span>{{ nome }}</a>
         {% endif %}{% endfor %}
+        {% endif %}
         <a href="?mes={{ mes }}{% if setor %}&setor={{ setor }}{% endif %}{% if not so_meus %}&meus=1{% endif %}" class="so-meus {% if so_meus %}ativo{% endif %}" aria-pressed="{% if so_meus %}true{% else %}false{% endif %}">Só os meus</a>
       </nav>
     </div>

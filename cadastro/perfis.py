@@ -19,7 +19,7 @@ Para mudar o que um perfil pode fazer, basta mudar a lista PERFIS abaixo
 e rodar:  python manage.py criar_grupos
 """
 
-from django.contrib.auth.models import Group, Permission
+from django.contrib.auth.models import Group, Permission, User
 
 ADMIN = "admin"
 
@@ -59,6 +59,15 @@ def garantir_grupos():
     return grupos
 
 
+def tecnicos():
+    """
+    Quem pode ser o técnico de uma OS: os logins ATIVOS com o perfil Técnico.
+    Usado no formulário da OS e no filtro da lista de manutenções.
+    """
+    return (User.objects.filter(is_active=True, groups__name=PERFIS["tecnico"][0])
+            .order_by("first_name", "username"))
+
+
 def perfil_de(usuario):
     """Qual é o perfil da pessoa ("admin", "comercial"...), ou None se não tem."""
     if usuario.is_superuser:
@@ -68,6 +77,15 @@ def perfil_de(usuario):
         if nome in nomes:
             return chave
     return None
+
+
+def so_tecnica(usuario):
+    """
+    True para quem tem o perfil Técnico. Na agenda e no painel essa pessoa vê
+    só o que é da técnica: as OS e os compromissos do setor Técnico. Nada do
+    Comercial, do Financeiro nem do Geral. Os outros perfis veem tudo.
+    """
+    return perfil_de(usuario) == "tecnico"
 
 
 def aplicar_perfil(usuario, perfil):

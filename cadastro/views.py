@@ -204,7 +204,8 @@ def inicio(request):
     hoje_agenda = None
     ve_agenda, ve_os = u.has_perm("cadastro.ver_agenda"), u.has_perm("cadastro.ver_manutencoes")
     if ve_agenda:
-        hoje_agenda = ag.itens_entre(hoje, hoje, hoje, ver_os=ve_os).get(hoje, [])
+        # Técnico: só o que é da técnica (ver agenda.regra_do_perfil)
+        hoje_agenda = ag.itens_entre(hoje, hoje, hoje, ver_os=ve_os, **ag.regra_do_perfil(u)).get(hoje, [])
         pendentes = sum(1 for i in hoje_agenda if not i["feito"])
         blocos.append({
             "icone": "agenda", "titulo": "Agenda", "url": reverse("cadastro:agenda"),
@@ -219,11 +220,17 @@ def inicio(request):
         atrasadas_os = abertas_os.filter(data_agendada__lt=hoje).count()
         if atrasadas_os:
             atencao.append({"texto": plural(atrasadas_os, "ordem de serviço atrasada", "ordens de serviço atrasadas"),
-                            "url": reverse("cadastro:manutencoes") + "?ver=atrasadas"})
+                            "url": reverse("cadastro:manutencoes") + "?ver=atrasadas", "os": True})
         sem_dia = abertas_os.filter(data_agendada__isnull=True).count()
         if sem_dia:
             atencao.append({"texto": plural(sem_dia, "ordem de serviço sem dia marcado", "ordens de serviço sem dia marcado"),
-                            "url": reverse("cadastro:manutencoes") + "?ver=sem_data"})
+                            "url": reverse("cadastro:manutencoes") + "?ver=sem_data", "os": True})
+
+    # Técnico: o "Precisa de atenção" conta só as OS. Hoje os outros avisos já
+    # dependem de chaves que ele não tem; esta linha garante a regra mesmo
+    # se um aviso novo for criado no futuro.
+    if perfis.so_tecnica(u):
+        atencao = [a for a in atencao if a.get("os")]
 
     if u.is_superuser:
         blocos.append({
@@ -507,7 +514,7 @@ def ficha_cliente(request, pk):
     ordens = None
     if request.user.has_perm("cadastro.ver_manutencoes"):
         hoje = timezone.localdate()
-        ordens = list(cliente.ordens_servico.select_related("instalacao", "tecnico", "tipo")[:8])
+        ordens = list(cliente.ordens_servico.select_related("instalacao", "tecnico_responsavel", "tipo")[:8])
         for o in ordens:
             o.esta_atrasada = o.atrasada(hoje)
 

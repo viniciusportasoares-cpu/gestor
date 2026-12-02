@@ -22,6 +22,7 @@ from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.models import User
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
@@ -37,7 +38,6 @@ from .models import (
     SITUACOES_ABERTAS,
     Cliente,
     Compromisso,
-    Funcionario,
     Historico,
     Instalacao,
     OrdemServico,
@@ -67,6 +67,11 @@ def agenda(request):
     setor = request.GET.get("setor", "")
     if setor not in SetorAgenda.values:
         setor = ""
+    # Perfil Técnico: só o setor Técnico, sem o Geral (ver perfis.so_tecnica)
+    regra = ag.regra_do_perfil(request.user)
+    so_tecnica = bool(regra)
+    if so_tecnica:
+        setor = regra["setor"]
     so_meus = request.GET.get("meus") == "1"
     ver_os = request.user.has_perm(PERM_OS)
 
@@ -75,7 +80,7 @@ def agenda(request):
     inicio, fim = semanas_datas[0][0], semanas_datas[-1][-1]
     usuario = request.user if so_meus else None
     itens = ag.itens_entre(min(inicio, hoje), max(fim, hoje + timedelta(days=6)), hoje,
-                           ver_os=ver_os, setor=setor, usuario=usuario)
+                           ver_os=ver_os, setor=setor, usuario=usuario, com_geral=not so_tecnica)
 
     primeiro = date(ano, mes, 1)
     anterior = ag.somar_meses(primeiro, -1)
@@ -92,13 +97,34 @@ def agenda(request):
         "seguinte": f"{seguinte:%Y-%m}",
         "e_mes_atual": (ano, mes) == (hoje.year, hoje.month),
         "dias_semana": ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
-        "setores": SetorAgenda.choices,
+        # O Técnico só tem o setor dele (a legenda de cores também)
+        "setores": [(SetorAgenda.TECNICO, SetorAgenda.TECNICO.label)] if so_tecnica else SetorAgenda.choices,
+        "so_tecnica": so_tecnica,
         "setor": setor,
         "so_meus": so_meus,
         "ver_os": ver_os,
         "sem_data": sem_data,
         "hoje": hoje,
     })
+
+
+def _compromisso_visivel(request, pk):
+    """
+    Busca o compromisso. O Técnico só alcança os do setor Técnico: os outros
+    dão "não encontrado", mesmo digitando o endereço direto.
+    """
+    qs = Compromisso.objects.all()
+    if perfis.so_tecnica(request.user):
+        qs = qs.filter(setor=SetorAgenda.TECNICO)
+    return get_object_or_404(qs, pk=pk)
+
+
+def _form_compromisso(request, **kwargs):
+    """O formulário de compromisso. Para o Técnico, o único setor possível é o Técnico."""
+    form = CompromissoForm(request.POST or None, **kwargs)
+    if perfis.so_tecnica(request.user):
+        form.fields["setor"].choices = [(SetorAgenda.TECNICO, SetorAgenda.TECNICO.label)]
+    return form
 
 
 def _voltar_agenda(compromisso=None):
@@ -118,7 +144,7 @@ def compromisso_novo(request):
     cliente = Cliente.objects.filter(pk=cliente_id).first() if _uuid(cliente_id) else None
     if cliente:
         inicial["cliente"] = cliente.pk
-    form = CompromissoForm(request.POST or None, initial=inicial)
+    form = _form_compromisso(request, initial=inicial)
     if request.method == "POST" and form.is_valid():
         c = form.save()
         messages.success(request, f"Marcado na agenda: {c.titulo}, {c.data:%d/%m}.")
@@ -130,8 +156,8 @@ def compromisso_novo(request):
 @login_required
 @permission_required(PERM_AGENDA, raise_exception=True)
 def compromisso_editar(request, pk):
-    c = get_object_or_404(Compromisso, pk=pk)
-    form = CompromissoForm(request.POST or None, instance=c)
+    c = _compromisso_visivel(request, pk)
+    form = _form_compromisso(request, instance=c)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, f"Compromisso atualizado: {c.titulo}.")
@@ -144,7 +170,7 @@ def compromisso_editar(request, pk):
 @login_required
 @permission_required(PERM_AGENDA, raise_exception=True)
 def compromisso_remover(request, pk):
-    c = get_object_or_404(Compromisso, pk=pk)
+    c = _compromisso_visivel(request, pk)
     voltar = _voltar_agenda(c)
     if request.method == "POST":
         texto = str(c)
@@ -161,7 +187,7 @@ def compromisso_remover(request, pk):
 @permission_required(PERM_AGENDA, raise_exception=True)
 @require_POST
 def compromisso_feito(request, pk):
-    c = get_object_or_404(Compromisso, pk=pk)
+    c = _compromisso_visivel(request, pk)
     c.concluido = not c.concluido
     c.save(update_fields=["concluido", "atualizado_em"])
     messages.success(request, f"{'Feito' if c.concluido else 'Reaberto'}: {c.titulo}.")
@@ -224,13 +250,13 @@ def manutencoes(request):
     busca = request.GET.get("q", "").strip()
     so_meus = request.GET.get("meus") == "1"
 
-    qs = OrdemServico.objects.select_related("cliente", "instalacao", "tecnico", "tipo")
+    qs = OrdemServico.objects.select_related("cliente", "instalacao", "tecnico_responsavel", "tipo")
     if _uuid(tipo):
         qs = qs.filter(tipo_id=tipo)
     if tecnico == "nenhum":
-        qs = qs.filter(tecnico__isnull=True)
-    elif _uuid(tecnico):
-        qs = qs.filter(tecnico_id=tecnico)
+        qs = qs.filter(tecnico_responsavel__isnull=True)
+    elif tecnico.isdigit():  # o código de um usuário é um número
+        qs = qs.filter(tecnico_responsavel_id=int(tecnico))
     if so_meus:
         qs = qs.filter(ag.filtro_meus(request.user))
     if busca:
@@ -270,10 +296,11 @@ def manutencoes(request):
         # Todos, inclusive os desativados: dá para procurar OS antigas deles
         "tipos": TipoOS.objects.all(),
         "tipo": tipo,
-        # Na lista de técnicos: quem já teve OS ou tem "técnico" no cargo
-        "tecnicos": Funcionario.objects.filter(
-            Q(ordens_servico__isnull=False) | Q(cargo__icontains="técnic") | Q(cargo__icontains="tecnic")
-        ).distinct(),
+        # No filtro: quem tem o perfil Técnico, e também quem já foi técnico de
+        # alguma OS (para achar as OS antigas de quem mudou de perfil ou saiu)
+        "tecnicos": User.objects.filter(
+            Q(pk__in=perfis.tecnicos()) | Q(os_como_tecnico__isnull=False)
+        ).distinct().order_by("first_name", "username"),
         "tecnico": tecnico,
         "busca": busca,
         "so_meus": so_meus,
@@ -324,7 +351,8 @@ def os_nova(request):
 @permission_required(PERM_OS, raise_exception=True)
 def os_ficha(request, pk):
     os = get_object_or_404(
-        OrdemServico.objects.select_related("cliente", "instalacao", "tecnico", "tipo", "aberta_por", "anterior"),
+        OrdemServico.objects.select_related("cliente", "instalacao", "tecnico_responsavel", "tipo", "aberta_por",
+                                            "anterior"),
         pk=pk,
     )
     hoje = timezone.localdate()
@@ -382,7 +410,7 @@ def os_concluir(request, pk):
                     instalacao=os.instalacao,
                     motivo=f"{os.tipo}: repete a cada {os.repetir_meses} meses. Anterior: OS {os.numero}.",
                     data_agendada=ag.somar_meses(os.data_conclusao, os.repetir_meses),
-                    tecnico=os.tecnico,
+                    tecnico_responsavel=os.tecnico_responsavel,
                     repetir_meses=os.repetir_meses,
                     anterior=os,
                     aberta_por=request.user,

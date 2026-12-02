@@ -1123,8 +1123,13 @@ class OrdemServico(models.Model):
                               help_text="Ex.: Sensor da cozinha disparando à noite; instalar 4 câmeras.")
     data_agendada = models.DateField("Dia marcado", null=True, blank=True)
     hora_agendada = models.TimeField("Hora", null=True, blank=True)
-    tecnico = models.ForeignKey("Funcionario", on_delete=models.SET_NULL, null=True, blank=True,
-                                related_name="ordens_servico", verbose_name="Técnico")
+    # Quem vai fazer o serviço: o LOGIN da pessoa (perfil Técnico), não a ficha do RH.
+    # É com esse login que ela abre as OS dela no celular.
+    # SET_NULL: se o login for apagado, a OS continua, só fica "a definir".
+    tecnico_responsavel = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="os_como_tecnico", verbose_name="Técnico",
+    )
     solucao = models.TextField("O que foi feito", blank=True)
     data_conclusao = models.DateField("Concluída em", null=True, blank=True)
     repetir_meses = models.PositiveSmallIntegerField(
@@ -1157,6 +1162,12 @@ class OrdemServico(models.Model):
         if self.instalacao_id and not self.cliente_id:
             self.cliente_id = self.instalacao.cliente_id
         super().save(*args, **kwargs)
+
+    @property
+    def nome_tecnico(self):
+        """Nome de quem vai: o nome completo do login, ou o próprio login. Vazio = a definir."""
+        u = self.tecnico_responsavel
+        return (u.get_full_name() or u.username) if u else ""
 
     @property
     def aberta(self):

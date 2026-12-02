@@ -50,7 +50,7 @@
       <select id="f-tecnico" name="tecnico">
         <option value="">Todos</option>
         <option value="nenhum" {% if tecnico == 'nenhum' %}selected{% endif %}>Sem técnico definido</option>
-        {% for t in tecnicos %}<option value="{{ t.pk }}" {% if tecnico == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.nome }}</option>{% endfor %}
+        {% for t in tecnicos %}<option value="{{ t.pk }}" {% if tecnico == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.get_full_name|default:t.username }}</option>{% endfor %}
       </select>
     </div>
     <label class="marcar"><input type="checkbox" name="meus" value="1" {% if so_meus %}checked{% endif %}> Só as minhas</label>
@@ -97,7 +97,7 @@
                 <span class="os-motivo">{{ o.motivo|truncatechars:90 }}</span>
               </div>
             </td>
-            <td>{% if o.tecnico %}{{ o.tecnico.nome }}{% else %}<span class="pendente">a definir</span>{% endif %}</td>
+            <td>{% if o.tecnico_responsavel %}{{ o.nome_tecnico }}{% else %}<span class="pendente">a definir</span>{% endif %}</td>
             <td>
               {% if o.esta_atrasada %}<span class="selo selo-divergente">Atrasada</span>
               {% elif o.situacao == "concluida" %}<span class="selo selo-confirmado">Concluída</span>{% if o.data_conclusao %}<small> {{ o.data_conclusao|date:"d/m" }}</small>{% endif %}

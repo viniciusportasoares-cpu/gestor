@@ -57,7 +57,12 @@ def _texto(campo, valor):
         return str(dict(campo.flatchoices).get(valor, valor))
     if campo.is_relation:
         alvo = campo.related_model.objects.filter(pk=valor).first()
-        return str(alvo) if alvo else str(valor)
+        if alvo is None:
+            return str(valor)
+        # Usuário: o nome da pessoa ("Diego Ramos") em vez do login ("diego")
+        if hasattr(alvo, "get_full_name"):
+            return alvo.get_full_name() or alvo.get_username()
+        return str(alvo)
     if isinstance(valor, bool):
         return "Sim" if valor else "Não"
     if isinstance(valor, Decimal):

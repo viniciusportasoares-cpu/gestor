@@ -607,7 +607,10 @@ LancamentoFormSet = modelformset_factory(
 
 from django.contrib.auth.models import User  # noqa: E402
 
-from .models import Compromisso, Funcionario, OrdemServico, SituacaoFuncionario, SituacaoOS, TipoOS  # noqa: E402
+from django.db.models import Q  # noqa: E402
+
+from . import perfis  # noqa: E402
+from .models import Compromisso, OrdemServico, SituacaoOS, TipoOS  # noqa: E402
 
 
 class EscolhaInstalacao(forms.ModelChoiceField):
@@ -649,12 +652,13 @@ class OrdemServicoForm(forms.ModelForm):
     class Meta:
         model = OrdemServico
         fields = ["tipo", "prioridade", "situacao", "instalacao", "cliente", "motivo",
-                  "data_agendada", "hora_agendada", "tecnico", "repetir_meses"]
+                  "data_agendada", "hora_agendada", "tecnico_responsavel", "repetir_meses"]
         widgets = {
             "data_agendada": CampoData(), "hora_agendada": CampoHora(),
             "motivo": forms.Textarea(attrs={"rows": 4}),
         }
-        field_classes = {"instalacao": EscolhaInstalacao}
+        # EscolhaUsuario: mostra o nome da pessoa na lista, não o login
+        field_classes = {"instalacao": EscolhaInstalacao, "tecnico_responsavel": EscolhaUsuario}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -672,12 +676,14 @@ class OrdemServicoForm(forms.ModelForm):
             tipos = tipos | TipoOS.objects.filter(pk=self.instance.tipo_id)
         self.fields["tipo"].queryset = tipos.distinct()
         self.fields["tipo"].empty_label = "— escolha o tipo —"
-        # Técnico: funcionários que não foram desligados (o atual continua na lista)
-        tecnicos = Funcionario.objects.exclude(situacao=SituacaoFuncionario.DESLIGADO)
-        if self.instance.tecnico_id:
-            tecnicos = tecnicos | Funcionario.objects.filter(pk=self.instance.tecnico_id)
-        self.fields["tecnico"].queryset = tecnicos.distinct()
-        self.fields["tecnico"].empty_label = "— ainda não definido —"
+        # Técnico: logins ativos com o perfil Técnico. Se esta OS já tem um técnico
+        # que perdeu o perfil ou foi desativado, ele continua na lista dela.
+        quem = Q(pk__in=perfis.tecnicos())
+        if self.instance.tecnico_responsavel_id:
+            quem |= Q(pk=self.instance.tecnico_responsavel_id)
+        self.fields["tecnico_responsavel"].queryset = User.objects.filter(quem).order_by("first_name", "username")
+        self.fields["tecnico_responsavel"].empty_label = "— ainda não definido —"
+        self.fields["tecnico_responsavel"].help_text = "Só aparece quem tem o perfil Técnico (tela Equipe)."
         # Concluir tem botão próprio (pede o que foi feito)
         self.fields["situacao"].choices = [
             c for c in SituacaoOS.choices

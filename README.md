@@ -60,7 +60,8 @@ Abra <http://127.0.0.1:8000> e entre com um dos acessos:
 | `comercial` | `demo-comercial` | Comercial |
 | `financeiro` | `demo-financeiro` | Financeiro |
 | `rh` | `demo-rh` | RH |
-| `tecnico` | `demo-tecnico` | Técnico |
+| `tecnico` | `demo-tecnico` | Técnico (Marcos) |
+| `diego` | `demo-diego` | Técnico (Diego) |
 
 Mexeu demais e quer voltar ao começo? `python manage.py criar_demo --zerar`
 

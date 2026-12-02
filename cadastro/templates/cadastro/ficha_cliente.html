@@ -50,7 +50,7 @@
           <td>{{ o.tipo.nome }}</td>
           <td>{{ o.instalacao.conta_sigma|default:"—" }}</td>
           <td>{{ o.data_agendada|date:"d/m/Y"|default:"sem dia" }}</td>
-          <td>{{ o.tecnico.nome|default:"a definir" }}</td>
+          <td>{{ o.nome_tecnico|default:"a definir" }}</td>
           <td>{% if o.esta_atrasada %}<span class="selo selo-divergente">Atrasada</span>{% else %}{{ o.get_situacao_display }}{% endif %}</td>
         </tr>
         {% endfor %}

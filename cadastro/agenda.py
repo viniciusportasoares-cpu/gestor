@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from django.db.models import Q
 from django.urls import reverse
 
+from . import perfis
 from .models import Compromisso, OrdemServico, SetorAgenda, SituacaoOS
 
 DIAS_CURTOS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
@@ -34,20 +35,32 @@ def _hora(h):
     return f"{h:%H:%M}" if h else ""
 
 
-def itens_entre(inicio, fim, hoje, ver_os=True, setor="", usuario=None):
+def regra_do_perfil(usuario):
+    """
+    O que a pessoa pode ver da agenda, para passar ao itens_entre(**...).
+    Técnico: só o setor Técnico (OS e compromissos dele), sem o Geral.
+    Outros perfis: nada muda ({}), veem tudo.
+    """
+    if perfis.so_tecnica(usuario):
+        return {"setor": SetorAgenda.TECNICO, "com_geral": False}
+    return {}
+
+
+def itens_entre(inicio, fim, hoje, ver_os=True, setor="", usuario=None, com_geral=True):
     """
     Tudo o que está na agenda de `inicio` até `fim` (incluindo os dois dias).
     Devolve {data: [item, item...]}, cada dia já em ordem de hora.
 
-    setor:   "" = todos; "comercial", "financeiro", "tecnico" ou "geral"
-             (escolher um setor também mostra os compromissos "Geral")
-    usuario: se vier, só o que é DESSA pessoa (responsável ou técnico da OS)
+    setor:     "" = todos; "comercial", "financeiro", "tecnico" ou "geral"
+    com_geral: escolher um setor também mostra os compromissos "Geral".
+               False = só o setor escolhido (é o que o perfil Técnico vê).
+    usuario:   se vier, só o que é DESSA pessoa (responsável ou técnico da OS)
     """
     dias = defaultdict(list)
 
     comps = Compromisso.objects.filter(data__range=(inicio, fim)).select_related("cliente", "responsavel")
     if setor:
-        comps = comps.filter(setor__in=[setor, SetorAgenda.GERAL])
+        comps = comps.filter(setor__in=[setor, SetorAgenda.GERAL] if com_geral else [setor])
     if usuario is not None:
         comps = comps.filter(responsavel=usuario)
     for c in comps:
@@ -73,9 +86,9 @@ def itens_entre(inicio, fim, hoje, ver_os=True, setor="", usuario=None):
     if ver_os and setor in ("", SetorAgenda.TECNICO):
         ordens = (OrdemServico.objects.filter(data_agendada__range=(inicio, fim))
                   .exclude(situacao=SituacaoOS.CANCELADA)
-                  .select_related("cliente", "instalacao", "tecnico", "tipo"))
+                  .select_related("cliente", "instalacao", "tecnico_responsavel", "tipo"))
         if usuario is not None:
-            ordens = ordens.filter(tecnico__usuario=usuario)
+            ordens = ordens.filter(filtro_meus(usuario))
         for o in ordens:
             conta = o.instalacao.conta_sigma if o.instalacao_id else ""
             dias[o.data_agendada].append({
@@ -87,7 +100,7 @@ def itens_entre(inicio, fim, hoje, ver_os=True, setor="", usuario=None):
                 "texto": f"OS {o.numero} · {o.cliente.nome}",
                 "detalhe": " · ".join(filter(None, [
                     o.tipo.nome, f"conta {conta}" if conta else "",
-                    o.tecnico.nome.split()[0] if o.tecnico_id else "sem técnico",
+                    o.nome_tecnico.split()[0] if o.tecnico_responsavel_id else "sem técnico",
                 ])),
                 "feito": o.situacao == SituacaoOS.CONCLUIDA,
                 "atrasado": o.atrasada(hoje),
@@ -143,5 +156,5 @@ def proximos_dias(hoje, itens, quantos=7):
 
 
 def filtro_meus(usuario):
-    """Q para achar as OS de quem está logado (técnico ligado ao login)."""
-    return Q(tecnico__usuario=usuario)
+    """Q para achar as OS de quem está logado (o técnico da OS é o próprio login)."""
+    return Q(tecnico_responsavel=usuario)

@@ -39,7 +39,7 @@
       <p class="os-texto">{{ os.motivo|linebreaksbr }}</p>
       <dl class="dados">
         <div><dt>Dia marcado</dt><dd>{% if os.data_agendada %}{{ os.data_agendada|date:"l, d/m/Y"|capfirst }}{% if os.hora_agendada %} às {{ os.hora_agendada|time:"H:i" }}{% endif %}{% else %}<span class="pendente">ainda sem dia</span>{% endif %}</dd></div>
-        <div><dt>Técnico</dt><dd>{% if os.tecnico %}{{ os.tecnico.nome }}{% else %}<span class="pendente">a definir</span>{% endif %}</dd></div>
+        <div><dt>Técnico</dt><dd>{% if os.tecnico_responsavel %}{{ os.nome_tecnico }}{% else %}<span class="pendente">a definir</span>{% endif %}</dd></div>
         {% if os.repetir_meses %}<div><dt>Repete</dt><dd>a cada {{ os.repetir_meses }} mes{{ os.repetir_meses|pluralize:"es" }}</dd></div>{% endif %}
         {% if os.anterior %}<div><dt>Veio da</dt><dd><a href="{% url 'cadastro:os_ficha' os.anterior.pk %}">OS {{ os.anterior.numero }}</a></dd></div>{% endif %}
         {% for s in seguintes %}<div><dt>Próxima</dt><dd><a href="{% url 'cadastro:os_ficha' s.pk %}">OS {{ s.numero }}</a>{% if s.data_agendada %} · {{ s.data_agendada|date:"d/m/Y" }}{% endif %}</dd></div>{% endfor %}
