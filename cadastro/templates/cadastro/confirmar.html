@@ -1,0 +1,29 @@
+{% extends "cadastro/base.html" %}
+
+{# Página de "tem certeza?" antes de apagar alguma coisa. #}
+
+{% block titulo %}{{ titulo }} | Gestor{% endblock %}
+{# Qual item do menu fica aceso: a view manda "menu" (sem nada = Clientes) #}
+{% block menu_clientes %}{% if not menu or menu == "clientes" %}ativo{% endif %}{% endblock %}
+{% block menu_agenda %}{% if menu == "agenda" %}ativo{% endif %}{% endblock %}
+{% block menu_manutencoes %}{% if menu == "manutencoes" %}ativo{% endif %}{% endblock %}
+
+{% block conteudo %}
+<a class="voltar" href="{{ voltar }}">← Voltar</a>
+
+<div class="cartao cartao-perigo">
+  <h1>{{ titulo }}</h1>
+  <p class="sub"><strong>{{ objeto }}</strong> será apagado(a) e não dá para desfazer.</p>
+  {% if junto %}
+  <p>Também serão apagados:</p>
+  <ul>{% for item in junto %}<li>{{ item }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  {# Apagar é sempre POST, nunca um simples link, para não apagar por engano #}
+  <form method="post" class="botoes-formulario">
+    {% csrf_token %}
+    <button type="submit" class="botao">Sim, remover</button>
+    <a class="limpar" href="{{ voltar }}">Cancelar</a>
+  </form>
+</div>
+{% endblock %}

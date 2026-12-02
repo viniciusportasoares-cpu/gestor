@@ -1,0 +1,23 @@
+{% load gr_extras %}
+{# Gráfico de pizza em SVG. Recebe "grafico" (de financeiro.grafico_pizza) e "rotulo".       #}
+{# Fatia com link: clicar nela (ou na legenda) abre a lista filtrada só com aquelas contas.  #}
+<div class="grafico">
+  <svg class="pizza" viewBox="0 0 100 100" role="img" aria-label="{{ rotulo }}">
+    {% for f in grafico.fatias %}
+      {% if f.link %}<a href="{{ f.link }}" class="fatia-link">{% endif %}
+      {% if f.d %}<path d="{{ f.d }}" fill="{{ f.cor }}"{% if filtro_ativo == f.rotulo %} class="fatia-ativa"{% endif %}><title>{{ f.rotulo }}: {{ f.valor|moeda }} ({{ f.pct }}%)</title></path>
+      {% else %}<circle cx="50" cy="50" r="50" fill="{{ f.cor }}"><title>{{ f.rotulo }}: {{ f.valor|moeda }}</title></circle>{% endif %}
+      {% if f.link %}</a>{% endif %}
+    {% endfor %}
+  </svg>
+  <ul class="legenda">
+    {% for f in grafico.fatias %}
+    <li><span class="cor" style="background: {{ f.cor }}"></span>
+      <div>
+        <strong>{{ f.valor|moeda }}</strong> <small>{{ f.pct }}%</small><br>
+        {% if f.link %}<a href="{{ f.link }}">{{ f.rotulo }}</a>{% else %}{{ f.rotulo }}{% endif %}
+      </div></li>
+    {% endfor %}
+  </ul>
+</div>
+{% if grafico.fatias.0.link %}<p class="ajuda">Clique numa parte do gráfico para ver só aquelas contas.</p>{% endif %}

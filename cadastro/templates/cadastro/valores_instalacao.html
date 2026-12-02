@@ -1,0 +1,122 @@
+{% extends "cadastro/base.html" %}
+
+{# Tela para lançar situação, custo e valor cobrado de TUDO de uma instalação. #}
+{# Cada "conjunto" é um formset (uma tabela): central, sensores, equipamentos... #}
+
+{% block titulo %}Valores · conta {{ inst.conta_sigma }} | Gestor{% endblock %}
+{% block menu_clientes %}ativo{% endblock %}
+
+{% block conteudo %}
+<a class="voltar" href="{{ voltar }}">← Voltar ao financeiro</a>
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Valores · conta {{ inst.conta_sigma|default:"sem número" }}</h1>
+    <p class="sub">{{ inst.cliente.nome }}. Preencha quanto a GR pagou e quanto cobrou de cada item.
+      Vendido: o lucro aparece na hora. Comodato: só o custo (a GR recupera pela mensalidade).</p>
+  </div>
+</div>
+
+<form method="post" novalidate>
+  {% csrf_token %}
+
+  {% for conjunto in conjuntos %}
+  {% with fs=conjunto.formset %}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>{{ conjunto.titulo }}</h3></div>
+    {{ fs.management_form }}
+    {% for erro in fs.non_form_errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+
+    <div class="rolagem">
+      <table class="tabela tabela-form tabela-valores">
+        <thead>
+          <tr><th>Item</th><th>Situação</th><th class="num">Custo (GR pagou)</th><th class="num">Cobrado do cliente</th><th class="num">Lucro</th></tr>
+        </thead>
+        <tbody>
+          {% for linha in fs %}
+          <tr class="linha-valor">
+            <td class="nome-item">
+              {% for escondido in linha.hidden_fields %}{{ escondido }}{% endfor %}
+              {{ linha.instance.nome_item }}
+              {% for erro in linha.non_field_errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+            </td>
+            <td class="{% if linha.situacao.errors %}com-erro{% endif %}">{{ linha.situacao }}{% for erro in linha.situacao.errors %}<p class="erro">{{ erro }}</p>{% endfor %}</td>
+            <td class="{% if linha.custo.errors %}com-erro{% endif %}">{{ linha.custo }}{% for erro in linha.custo.errors %}<p class="erro">{{ erro }}</p>{% endfor %}</td>
+            <td class="{% if linha.preco_cobrado.errors %}com-erro{% endif %}">{{ linha.preco_cobrado }}{% for erro in linha.preco_cobrado.errors %}<p class="erro">{{ erro }}</p>{% endfor %}</td>
+            <td class="num lucro-linha">—</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endwith %}
+  {% empty %}
+  <div class="cartao"><p class="vazio">Esta conta ainda não tem central, equipamentos nem DVR cadastrados.</p></div>
+  {% endfor %}
+
+  <div class="cartao totais-ao-vivo">
+    <div><span>Total cobrado (vendidos)</span><strong id="total-cobrado">—</strong></div>
+    <div><span>Total custo (vendidos)</span><strong id="total-custo">—</strong></div>
+    <div><span>Lucro nos equipamentos</span><strong id="total-lucro">—</strong></div>
+    <div><span>Investido em comodato / da GR</span><strong id="total-investido">—</strong></div>
+  </div>
+
+  <div class="botoes-formulario">
+    <button type="submit" class="botao">Salvar valores</button>
+    <a class="limpar" href="{{ voltar }}">Cancelar</a>
+  </div>
+</form>
+
+<script>
+  // Conta o lucro de cada linha e os totais enquanto você digita.
+  // (Só para ajudar na tela: quem salva e calcula de verdade é o Django.)
+
+  function lerValor(texto) {
+    // "1250,50" -> 1250.5 ; vazio -> null
+    texto = (texto || "").trim().replace(/\./g, "").replace(",", ".");
+    if (texto === "") return null;
+    var numero = parseFloat(texto);
+    return isNaN(numero) ? null : numero;
+  }
+
+  function emReais(numero) {
+    return numero.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+
+  function recalcular() {
+    var cobrado = 0, custo = 0, investido = 0;
+    document.querySelectorAll(".linha-valor").forEach(function (linha) {
+      var situacao = linha.querySelector("select[name$='-situacao']").value;
+      var c = lerValor(linha.querySelector("input[name$='-custo']").value);
+      var p = lerValor(linha.querySelector("input[name$='-preco_cobrado']").value);
+      var celula = linha.querySelector(".lucro-linha");
+      celula.className = "num lucro-linha";
+
+      if (situacao === "vendido" && c !== null && p !== null) {
+        var lucro = p - c;
+        celula.textContent = emReais(lucro);
+        celula.classList.add(lucro < 0 ? "texto-negativo" : "texto-positivo");
+        cobrado += p; custo += c;
+      } else if ((situacao === "comodato" || situacao === "da_gr") && c !== null) {
+        celula.textContent = "investimento";
+        investido += c;
+      } else {
+        celula.textContent = "—";
+      }
+    });
+    document.getElementById("total-cobrado").textContent = emReais(cobrado);
+    document.getElementById("total-custo").textContent = emReais(custo);
+    var lucroTotal = document.getElementById("total-lucro");
+    lucroTotal.textContent = emReais(cobrado - custo);
+    lucroTotal.className = cobrado - custo < 0 ? "texto-negativo" : "texto-positivo";
+    document.getElementById("total-investido").textContent = emReais(investido);
+  }
+
+  document.querySelectorAll(".linha-valor input, .linha-valor select").forEach(function (campo) {
+    campo.addEventListener("input", recalcular);
+    campo.addEventListener("change", recalcular);
+  });
+  recalcular();
+</script>
+{% endblock %}

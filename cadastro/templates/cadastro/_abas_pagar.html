@@ -1,0 +1,6 @@
+{# Dentro de Contas a pagar: as contas do mês, os fornecedores e os parcelamentos #}
+<nav class="subabas" aria-label="Contas a pagar">
+  <a href="{% url 'cadastro:contas_pagar' %}" class="{% if aba_pagar == 'mes' %}ativa{% endif %}">Contas do mês</a>
+  <a href="{% url 'cadastro:fornecedores' %}" class="{% if aba_pagar == 'fornecedores' %}ativa{% endif %}">Fornecedores</a>
+  <a href="{% url 'cadastro:acordos' %}" class="{% if aba_pagar == 'acordos' %}ativa{% endif %}">Parcelamentos</a>
+</nav>

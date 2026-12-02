@@ -1,0 +1,65 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Lista de fornecedores: quanto é fixo por mês, quanto foi pago no ano e o que está em aberto. #}
+
+{% block titulo %}Fornecedores | Gestor{% endblock %}
+{% block menu_financeiro %}ativo{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Financeiro</h1>
+    <p class="sub">Quem a GR paga. Cada fornecedor é cadastrado uma vez, com as contas que se repetem todo mês.</p>
+  </div>
+  <a class="botao" href="{% url 'cadastro:fornecedor_novo' %}">+ Novo fornecedor</a>
+</div>
+
+{% include "cadastro/_abas_financeiro.html" %}
+{% include "cadastro/_abas_pagar.html" %}
+
+<div class="resumo">
+  <div class="numero"><strong>{{ linhas|length }}</strong><span>fornecedor{{ linhas|length|pluralize:"es" }}{% if not mostrar_inativos %} ativos{% endif %}</span></div>
+  <div class="numero"><strong>{{ total_fixo|moeda }}</strong><span>em contas fixas por mês</span></div>
+  {% if sem_fornecedor %}
+  <div class="numero alerta"><strong>{{ sem_fornecedor }}</strong><span>conta{{ sem_fornecedor|pluralize }} sem fornecedor</span></div>
+  {% endif %}
+</div>
+
+<div class="cartao sem-espaco">
+  <div class="rolagem">
+    <table class="tabela">
+      <thead>
+        <tr><th>Fornecedor</th><th>Categoria</th><th class="num">Fixo por mês</th><th class="num">Pago em {{ ano }}</th><th class="num">Em aberto</th></tr>
+      </thead>
+      <tbody>
+        {% for l in linhas %}
+        <tr class="clicavel" data-link="{% url 'cadastro:fornecedor_ficha' l.f.pk %}">
+          <td>
+            <a href="{% url 'cadastro:fornecedor_ficha' l.f.pk %}">{{ l.f.nome }}</a>
+            {% if not l.f.ativo %} <small>(inativo)</small>{% endif %}
+          </td>
+          <td><small>{{ l.f.get_categoria_display }}</small></td>
+          <td class="num">{% if l.fixo %}{{ l.fixo|moeda }}{% else %}—{% endif %}</td>
+          <td class="num">{{ l.pago_ano|moeda }}</td>
+          <td class="num">{% if l.aberto %}<strong class="texto-negativo">{{ l.aberto|moeda }}</strong>{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="vazio">Nenhum fornecedor cadastrado ainda.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<p class="ajuda">
+  {% if mostrar_inativos %}<a class="link" href="?">Esconder os inativos</a>{% else %}<a class="link" href="?inativos=1">Mostrar também os inativos</a>{% endif %}
+  · “Em aberto” soma as contas não pagas até este mês.
+</p>
+
+<script>
+  document.querySelectorAll("tr[data-link]").forEach(function (linha) {
+    linha.addEventListener("click", function () { window.location = linha.dataset.link; });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,131 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Financeiro geral: todas as contas da empresa.            #}
+{# Os números vêm prontos de financeiro.resumo_geral().     #}
+
+{% block titulo %}Financeiro | Gestor{% endblock %}
+{% block menu_financeiro %}ativo{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Financeiro</h1>
+    <p class="sub">O que entra todo mês com as mensalidades: quanto, em que dia e por qual forma de pagamento.</p>
+  </div>
+</div>
+
+{% include "cadastro/_abas_financeiro.html" %}
+
+{# ---------- Números do mês ---------- #}
+{# Cada número é um link: clicar mostra QUEM está por trás dele, na lista lá embaixo #}
+<div class="resumo">
+  <a class="numero numero-link" href="?ver=faturamento#contas"><strong>{{ geral.faturamento|moeda }}</strong><span>faturamento por mês</span></a>
+  {% if not generico %}<a class="numero numero-link" href="?ver=chips#contas"><strong>{{ geral.custo_chips|moeda }}</strong><span>custo dos chips por mês</span></a>{% endif %}
+  <a class="numero numero-link {% if geral.lucro < 0 %}negativo{% else %}positivo{% endif %}" href="?ver=lucro#contas"><strong>{{ geral.lucro|moeda }}</strong><span>lucro por mês</span></a>
+  <a class="numero numero-link" href="{% url 'cadastro:financeiro_geral' %}#contas"><strong>{{ geral.qtd_contas }}</strong><span>conta{{ geral.qtd_contas|pluralize }} pagante{{ geral.qtd_contas|pluralize }}</span></a>
+  <a class="numero numero-link {% if geral.sem_mensalidade %}alerta{% endif %}" href="#sem-mensalidade"><strong>{{ geral.sem_mensalidade|length }}</strong><span>sem mensalidade informada</span></a>
+</div>
+
+{% if geral.chips_sem_custo and not generico %}
+<p class="aviso-amarelo">{{ geral.chips_sem_custo }} chip{{ geral.chips_sem_custo|pluralize }} sem custo mensal informado: o custo dos chips e o lucro podem estar diferentes do real.</p>
+{% endif %}
+
+<div class="duas-colunas">
+  {# ---------- Por forma de pagamento ---------- #}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>Por forma de pagamento</h3></div>
+    {% if geral.grafico_formas %}
+    {% include "cadastro/_pizza.html" with grafico=geral.grafico_formas rotulo="Gráfico de pizza por forma de pagamento" filtro_ativo=geral.filtro %}
+    {% else %}
+    <p class="vazio">Nenhuma mensalidade informada ainda.</p>
+    {% endif %}
+  </div>
+
+  {# ---------- Por dia de vencimento ---------- #}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>Quando entra (dia do vencimento)</h3></div>
+    {% if geral.por_dia %}
+    <table class="tabela">
+      <thead><tr><th>Dia</th><th>Contas</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+        {% for grupo in geral.por_dia %}
+        <tr class="clicavel" data-link="?dia={% if grupo.dia %}{{ grupo.dia }}{% else %}sem{% endif %}#contas">
+          <td><a href="?dia={% if grupo.dia %}{{ grupo.dia }}{% else %}sem{% endif %}#contas">{% if grupo.dia %}Dia {{ grupo.dia }}{% else %}Sem dia definido{% endif %}</a></td>
+          <td>{{ grupo.contas|length }}</td>
+          <td class="num"><strong>{{ grupo.total|moeda }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="vazio">Nenhuma mensalidade informada ainda.</p>
+    {% endif %}
+  </div>
+</div>
+
+{# ---------- Todas as contas ---------- #}
+<div class="cartao sem-espaco" id="contas">
+  <div class="cartao-topo cartao-topo-dentro">
+    {% if geral.filtro %}
+    <h3>Contas: {{ geral.filtro }} · {{ geral.contas|length }} conta{{ geral.contas|length|pluralize }} · {{ geral.total_filtrado|moeda }}</h3>
+    <a class="link" href="{% url 'cadastro:financeiro_geral' %}#contas">Ver todas</a>
+    {% else %}
+    <h3>Todas as contas pagantes</h3>
+    {% endif %}
+  </div>
+  <div class="rolagem">
+    <table class="tabela">
+      <thead>
+        <tr><th>Dia</th><th>Cliente</th><th>Conta</th><th>Forma</th><th class="num">Mensalidade</th>{% if not generico %}<th class="num">Chips</th>{% endif %}<th class="num">Lucro/mês</th></tr>
+      </thead>
+      <tbody>
+        {% for c in geral.contas %}
+        <tr class="clicavel" data-link="{% url 'cadastro:financeiro_cliente' c.inst.cliente.pk %}">
+          <td>{{ c.inst.dia_vencimento|default:"—" }}</td>
+          <td><a href="{% url 'cadastro:financeiro_cliente' c.inst.cliente.pk %}">{{ c.inst.cliente.nome }}</a></td>
+          <td class="conta">{{ c.inst.conta_sigma|default:"—" }}</td>
+          <td>{{ c.inst.get_forma_pagamento_display|default:"—" }}</td>
+          <td class="num">{{ c.mensal.mensalidade|moeda }}</td>
+          {% if not generico %}<td class="num">{{ c.mensal.custo_chips|moeda }}{% if c.mensal.chips_sem_custo %} <span class="pendente">?</span>{% endif %}</td>{% endif %}
+          <td class="num"><strong class="{% if c.mensal.lucro < 0 %}texto-negativo{% else %}texto-positivo{% endif %}">{{ c.mensal.lucro|moeda }}</strong></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="vazio">{% if geral.filtro %}Nenhuma conta com esse filtro.{% else %}Nenhuma conta com mensalidade informada.{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{# ---------- Contas sem mensalidade ---------- #}
+{% if geral.sem_mensalidade %}
+<div class="cartao sem-espaco" id="sem-mensalidade">
+  <div class="cartao-topo cartao-topo-dentro">
+    <h3>Contas sem mensalidade informada · {{ geral.sem_mensalidade|length }}</h3>
+  </div>
+  <div class="rolagem">
+    <table class="tabela">
+      <thead><tr><th>Cliente</th><th>Conta</th><th>Endereço</th><th></th></tr></thead>
+      <tbody>
+        {% for inst in geral.sem_mensalidade %}
+        <tr>
+          <td><a href="{% url 'cadastro:ficha_cliente' inst.cliente.pk %}">{{ inst.cliente.nome }}</a></td>
+          <td class="conta">{{ inst.conta_sigma|default:"—" }}</td>
+          <td>{{ inst.endereco|default:"falta informar"|truncatechars:70 }}</td>
+          <td class="acoes-linha"><a class="link" href="{% url 'cadastro:editar_instalacao' inst.pk %}">Informar mensalidade</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<script>
+  // Clicar na linha abre o financeiro do cliente.
+  document.querySelectorAll("tr[data-link]").forEach(function (linha) {
+    linha.addEventListener("click", function () { window.location = linha.dataset.link; });
+  });
+</script>
+{% endblock %}

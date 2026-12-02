@@ -1,0 +1,99 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar | Gestor</title>
+  <link rel="icon" href="{% static 'cadastro/icone.png' %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="{% static 'cadastro/gr.css' %}">
+</head>
+{# Tela de entrada, dividida em duas: o planeta (esquerda) e o formulário (direita).        #}
+{# Esta tela é vista ANTES do login: não mostra nenhum dado interno da empresa.               #}
+{# Quem confere usuário e senha é o Django (LoginView).                                      #}
+<body class="tela-entrar">
+  <section class="entrar-planeta" aria-hidden="true">
+    {# O planeta é desenhado pelo planeta.js dentro deste canvas #}
+    <canvas id="planeta"></canvas>
+    <div class="entrar-marca">
+      <img src="{% static 'cadastro/logo.png' %}" alt="">
+      <p>Gestão de clientes e serviços</p>
+    </div>
+  </section>
+
+  <main class="entrar-lado">
+    <div class="entrar-topo">
+      <img class="entrar-logo-celular" src="{% static 'cadastro/logo.png' %}" alt="Gestor">
+      <time id="relogio" class="entrar-relogio"></time>
+    </div>
+
+    <form method="post" class="entrar-form" novalidate>
+      {% csrf_token %}
+      <h1>Entrar no sistema</h1>
+      <p class="sub">Versão de demonstração: todos os dados são fictícios.</p>
+
+      {% if form.non_field_errors %}
+        <p class="erro" role="alert">Usuário ou senha incorretos. Confira e tente de novo.</p>
+      {% endif %}
+
+      <div class="campo">
+        <label for="{{ form.username.id_for_label }}">Usuário</label>
+        {{ form.username }}
+      </div>
+      <div class="campo">
+        <label for="{{ form.password.id_for_label }}">Senha</label>
+        <div class="senha-caixa">
+          {{ form.password }}
+          <button type="button" class="ver-senha" aria-controls="{{ form.password.id_for_label }}" aria-pressed="false">Mostrar</button>
+        </div>
+      </div>
+
+      {# "next" = a página que a pessoa tentou abrir antes do login; volta para ela depois #}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="botao botao-largo">Entrar</button>
+      {# Na demonstração, o acesso de visitante fica à mostra para quem quiser testar #}
+      <div class="acesso-demo">
+        <strong>Quer só conhecer?</strong>
+        <span>Entre como <b>visitante</b>, senha <b>visitante</b>. Pode cadastrar e editar à vontade: nada aqui é real.</span>
+        <button type="button" class="link" id="usar-visitante">Preencher para mim</button>
+      </div>
+    </form>
+
+    <p class="entrar-assinatura">Gestor · versão de demonstração com dados fictícios · desenvolvido por Vinicius Porta Soares</p>
+  </main>
+
+  <script src="{% static 'cadastro/planeta.js' %}" defer></script>
+  <script>
+    // Demonstração: preenche usuário e senha do visitante
+    var visitante = document.getElementById("usar-visitante");
+    if (visitante) visitante.addEventListener("click", function () {
+      document.getElementById("{{ form.username.id_for_label }}").value = "visitante";
+      document.getElementById("{{ form.password.id_for_label }}").value = "visitante";
+      document.querySelector(".entrar-form button[type=submit]").focus();
+    });
+
+    // Mostrar / esconder a senha
+    document.querySelectorAll(".ver-senha").forEach(function (botao) {
+      botao.addEventListener("click", function () {
+        var campo = document.getElementById(botao.getAttribute("aria-controls"));
+        var mostrar = campo.type === "password";
+        campo.type = mostrar ? "text" : "password";
+        botao.textContent = mostrar ? "Esconder" : "Mostrar";
+        botao.setAttribute("aria-pressed", mostrar ? "true" : "false");
+      });
+    });
+    // Data e hora no canto (atualiza a cada 30 segundos)
+    (function () {
+      var el = document.getElementById("relogio");
+      function atualizar() {
+        var agora = new Date();
+        el.textContent = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })
+          + " · " + agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      }
+      atualizar(); setInterval(atualizar, 30000);
+    })();
+  </script>
+</body>
+</html>

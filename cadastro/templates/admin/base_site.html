@@ -1,0 +1,48 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{# Este arquivo substitui o topo padrão do painel de cadastro do Django, #}
+{# colocando a logo e as cores da GR Tático. #}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Gestor{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<link rel="icon" href="{% static 'cadastro/icone.png' %}">
+{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  /* Cores do painel (valem no tema claro e no escuro) */
+  html, html[data-theme="light"], html[data-theme="dark"], html[data-theme="auto"] {
+    --header-bg: #0f2742;
+    --header-color: #c9d6e6;
+    --header-link-color: #ffffff;
+    --header-branding-color: #ffffff;
+    --primary: #1d3f66;
+    --secondary: #0f2742;
+    --breadcrumbs-bg: #1d3f66;
+    --button-bg: #1d3f66;
+    --button-hover-bg: #0f2742;
+    --default-button-bg: #d90f17;
+    --default-button-hover-bg: #b00c13;
+    --accent: #d90f17;
+  }
+  #header { border-bottom: 4px solid #d90f17; padding-top: 8px; padding-bottom: 8px; }
+  #site-name img { height: 72px; display: block; }
+</style>
+{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+  <a href="{% url 'cadastro:lista_clientes' %}" title="Ir para a lista de clientes">
+    <img src="{% static 'cadastro/logo.png' %}" alt="Gestor">
+  </a>
+</div>
+{% if user.is_anonymous %}
+  {% include "admin/color_theme_toggle.html" %}
+{% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

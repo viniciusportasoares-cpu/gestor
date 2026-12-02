@@ -1,0 +1,8 @@
+{# Abas do menu Financeiro: Visão geral / Recebimentos / Contas a pagar (só Financeiro e Admin) #}
+<nav class="abas">
+  <a href="{% url 'cadastro:financeiro_geral' %}" class="{% if aba_fin == 'geral' %}ativa{% endif %}">Visão geral</a>
+  <a href="{% url 'cadastro:recebimentos' %}" class="{% if aba_fin == 'recebimentos' %}ativa{% endif %}">Recebimentos</a>
+  {% if perms.cadastro.ver_contas_pagar %}
+  <a href="{% url 'cadastro:contas_pagar' %}" class="{% if aba_fin == 'pagar' %}ativa{% endif %}">Contas a pagar</a>
+  {% endif %}
+</nav>

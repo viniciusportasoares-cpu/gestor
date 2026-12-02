@@ -1,0 +1,135 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Folha do mês: lançamentos de cada funcionário + totais + planilha do contador. #}
+
+{% block titulo %}Folha de {{ nome_mes }} | Gestor{% endblock %}
+{% block menu_funcionarios %}ativo{% endblock %}
+
+{% block conteudo %}
+<a class="voltar" href="{% url 'cadastro:funcionarios' %}">← Funcionários</a>
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Folha do mês</h1>
+    <p class="sub">Dias trabalhados, horas extras, faltas e bonificações de cada funcionário. Os valores em reais das horas extras e os encargos o contador calcula.</p>
+  </div>
+  <div class="acoes">
+    <a class="botao botao-secundario" href="{% url 'cadastro:valores_folha' %}">Valores de referência</a>
+    {% if formset.total_form_count %}
+    <a class="botao" href="{% url 'cadastro:folha_planilha' mes %}">Baixar planilha do contador</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="seletor-mes">
+  <a class="botao botao-secundario" href="?mes={{ anterior }}">← Mês anterior</a>
+  <h2>{{ nome_mes|capfirst }}</h2>
+  <a class="botao botao-secundario" href="?mes={{ proximo }}">Próximo mês →</a>
+</div>
+
+{# ---------- Abrir o mês ---------- #}
+{% if faltando %}
+<div class="cartao cartao-destaque">
+  <form method="post" action="{% url 'cadastro:folha_abrir' mes %}" class="linha-acao">
+    {% csrf_token %}
+    <p>
+      {% if formset.total_form_count %}{{ faltando }} funcionário{{ faltando|pluralize }} ainda sem lançamento neste mês.
+      {% else %}A folha de {{ nome_mes }} ainda não foi aberta.{% endif %}
+      O sistema conta os dias de cada um no calendário deste mês ({{ dias_no_mes }} dias),
+      respeitando as folgas do 5x2 e os plantões do 12x36. As horas noturnas vêm junto (dias × 7).
+    </p>
+    <button type="submit" class="botao">{% if formset.total_form_count %}Adicionar quem falta{% else %}Abrir a folha do mês{% endif %}</button>
+  </form>
+</div>
+{% endif %}
+
+{% if sem_plantao %}
+<p class="aviso-amarelo">
+  Falta informar um dia de plantão de: {% for f in sem_plantao %}<a href="{% url 'cadastro:funcionario_editar' f.pk %}">{{ f.nome }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+  Enquanto isso, o 12x36 dessas pessoas entra com {{ ref.dias_12x36 }} dias.
+</p>
+{% endif %}
+
+{% if formset.total_form_count %}
+<form method="post" action="{% url 'cadastro:folha_recalcular' mes %}" class="linha-acao recalcular"
+      onsubmit="return confirm('Refazer os dias de todos pelo calendário? Os dias digitados à mão neste mês serão trocados.');">
+  {% csrf_token %}
+  <p class="sub">Mudou a folga ou o plantão de alguém? Recalcule os dias pelo calendário ({{ dias_no_mes }} dias neste mês).</p>
+  <button type="submit" class="botao botao-secundario">Recalcular dias pelo calendário</button>
+</form>
+
+{# ---------- Totais ---------- #}
+<div class="resumo">
+  <div class="numero"><strong>{{ totais.salarios|moeda }}</strong><span>salários</span></div>
+  <div class="numero"><strong>{{ totais.vr|moeda }}</strong><span>VR</span></div>
+  <div class="numero"><strong>{{ totais.cesta|moeda }}</strong><span>cesta básica</span></div>
+  <div class="numero"><strong>{{ totais.ajuda|moeda }}</strong><span>ajuda de custo</span></div>
+  <div class="numero"><strong>{{ totais.bonificacao|moeda }}</strong><span>bonificações</span></div>
+  <div class="numero"><strong>{{ totais.custo|moeda }}</strong><span>custo base do mês</span></div>
+</div>
+
+{% if comparacao %}
+<p class="aviso-amarelo">
+  Mensalidades dos clientes: <strong>{{ comparacao.faturamento|moeda }}</strong> por mês ·
+  custo base da folha: <strong>{{ totais.custo|moeda }}</strong> ·
+  {% if comparacao.sobra >= 0 %}sobra <strong>{{ comparacao.sobra|moeda }}</strong>{% else %}faltam <strong>{{ comparacao.falta|moeda }}</strong>{% endif %}
+  (antes de encargos, horas extras e outras despesas).
+</p>
+{% endif %}
+
+{# ---------- Lançamentos ---------- #}
+<form method="post" novalidate>
+  {% csrf_token %}
+  {{ formset.management_form }}
+  {% for erro in formset.non_form_errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+  <div class="cartao sem-espaco">
+    <div class="rolagem">
+      <table class="tabela tabela-form tabela-folha">
+        <thead>
+          <tr>
+            <th>Funcionário</th>
+            {% for campo in formset.empty_form.visible_fields %}<th>{{ campo.label }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for linha in formset %}
+          <tr{% if linha.instance.funcionario.turno == 'noturno' %} data-noturno{% endif %}>
+            <td class="nome-item">
+              {% for escondido in linha.hidden_fields %}{{ escondido }}{% endfor %}
+              <a href="{% url 'cadastro:funcionario_ficha' linha.instance.funcionario.pk %}">{{ linha.instance.funcionario.nome }}</a><br>
+              <small>{{ linha.instance.funcionario.descricao_escala }}{% if linha.instance.funcionario.situacao != 'ativo' %} · {{ linha.instance.funcionario.get_situacao_display }}{% endif %}</small>
+              {% for erro in linha.non_field_errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+            </td>
+            {% for campo in linha.visible_fields %}
+            <td class="{% if campo.errors %}com-erro{% endif %}">{{ campo }}{% for erro in campo.errors %}<p class="erro">{{ erro }}</p>{% endfor %}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="botoes-formulario">
+    <button type="submit" class="botao">Salvar lançamentos</button>
+  </div>
+</form>
+
+<script>
+  // Turno noturno: horas noturnas = dias trabalhados x 7 (das 22h às 5h).
+  // Mudou os dias, as horas mudam na hora. Ao salvar, o sistema confere a mesma conta.
+  document.querySelectorAll("tr[data-noturno]").forEach(function (linha) {
+    var dias = linha.querySelector('input[name$="-dias_trabalhados"]');
+    var noturnas = linha.querySelector('input[name$="-horas_noturnas"]');
+    if (!dias || !noturnas) return;
+    noturnas.readOnly = true;
+    noturnas.classList.add("calculado");
+    noturnas.title = "Calculado sozinho: dias trabalhados × 7";
+    dias.addEventListener("input", function () {
+      var n = parseInt(dias.value, 10);
+      noturnas.value = isNaN(n) ? "" : String(n * 7);
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}

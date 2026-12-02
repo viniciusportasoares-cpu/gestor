@@ -1,0 +1,120 @@
+{% extends "cadastro/base.html" %}
+
+{# Agenda da GR: um calendário do mês com os compromissos de cada setor     #}
+{# e as ordens de serviço que já têm dia marcado.                          #}
+{# Ao lado: o que tem nos próximos 7 dias, para não precisar procurar.      #}
+{# Cada setor tem uma cor (barrinha à esquerda de cada item).               #}
+
+{% block titulo %}Agenda · {{ nome_mes }} | Gestor{% endblock %}
+{% block menu_agenda %}ativo{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Agenda</h1>
+    <p class="sub">Visitas, reuniões e cobranças do comercial e do financeiro{% if ver_os %}, e as instalações e manutenções da técnica{% endif %}.</p>
+  </div>
+  <div class="acoes-topo">
+    {% if ver_os %}<a class="botao botao-secundario" href="{% url 'cadastro:os_nova' %}">+ Ordem de serviço</a>{% endif %}
+    <a class="botao" href="{% url 'cadastro:compromisso_novo' %}">+ Compromisso</a>
+  </div>
+</div>
+
+<div class="agenda-grade">
+  <section class="agenda-calendario" aria-labelledby="t-mes">
+    {# ---------- Mês e filtros ---------- #}
+    <div class="agenda-barra">
+      <div class="agenda-mes">
+        <a class="botao botao-secundario botao-icone" href="?mes={{ anterior }}{% if setor %}&setor={{ setor }}{% endif %}{% if so_meus %}&meus=1{% endif %}" aria-label="Mês anterior">‹</a>
+        <h2 id="t-mes">{{ nome_mes|capfirst }}</h2>
+        <a class="botao botao-secundario botao-icone" href="?mes={{ seguinte }}{% if setor %}&setor={{ setor }}{% endif %}{% if so_meus %}&meus=1{% endif %}" aria-label="Próximo mês">›</a>
+        {% if not e_mes_atual %}<a class="link" href="?{% if setor %}setor={{ setor }}{% endif %}{% if so_meus %}&meus=1{% endif %}">Hoje</a>{% endif %}
+      </div>
+      <nav class="filtro-setor" aria-label="Mostrar só um setor">
+        <a href="?mes={{ mes }}{% if so_meus %}&meus=1{% endif %}" class="{% if not setor %}ativo{% endif %}">Todos</a>
+        {% for chave, nome in setores %}{% if chave != "geral" %}
+        <a href="?mes={{ mes }}&setor={{ chave }}{% if so_meus %}&meus=1{% endif %}" class="setor-{{ chave }} {% if setor == chave %}ativo{% endif %}"><span class="ponto"></span>{{ nome }}</a>
+        {% endif %}{% endfor %}
+        <a href="?mes={{ mes }}{% if setor %}&setor={{ setor }}{% endif %}{% if not so_meus %}&meus=1{% endif %}" class="so-meus {% if so_meus %}ativo{% endif %}" aria-pressed="{% if so_meus %}true{% else %}false{% endif %}">Só os meus</a>
+      </nav>
+    </div>
+
+    {# ---------- O calendário: uma linha por semana, domingo a sábado ---------- #}
+    <div class="calendario" role="table" aria-label="Calendário de {{ nome_mes }}">
+      <div class="cal-cabeca" role="row">
+        {% for d in dias_semana %}<span role="columnheader">{{ d }}</span>{% endfor %}
+      </div>
+      {% for semana in semanas %}
+      <div class="cal-semana" role="row">
+        {% for dia in semana %}
+        <div class="cal-dia{% if dia.fora %} fora{% endif %}{% if dia.hoje %} hoje{% endif %}{% if dia.fim_de_semana %} fds{% endif %}" role="cell">
+          <a class="cal-numero" href="{% url 'cadastro:compromisso_novo' %}?data={{ dia.data|date:'Y-m-d' }}"
+             title="Marcar compromisso em {{ dia.data|date:'d/m' }}">{{ dia.data.day }}<span class="sr-only"> de {{ dia.data|date:"F" }}: marcar compromisso</span></a>
+          <ul>
+            {% for i in dia.itens %}
+            <li>
+              <a class="cal-item setor-{{ i.setor }}{% if i.feito %} feito{% endif %}{% if i.atrasado %} atrasado{% endif %}{% if i.tipo == 'os' %} os{% endif %}"
+                 href="{{ i.url }}" title="{{ i.setor_nome }}: {{ i.texto }}{% if i.detalhe %} · {{ i.detalhe }}{% endif %}">
+                {% if i.hora %}<b>{{ i.hora }}</b> {% endif %}{{ i.texto }}
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+          {% if dia.mais %}<span class="cal-mais">+ {{ dia.mais }}</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    <p class="ajuda">Clique no número do dia para marcar um compromisso. Riscado = já feito. Borda vermelha = passou do dia e não foi feito.</p>
+  </section>
+
+  {# ---------- Lado: próximos 7 dias ---------- #}
+  <aside class="agenda-lado">
+    <section class="cartao" aria-labelledby="t-proximos">
+      <div class="cartao-topo"><h3 id="t-proximos">Próximos 7 dias</h3></div>
+      {% for dia in proximos %}
+      <div class="prox-dia">
+        <h4>{{ dia.rotulo }}</h4>
+        <ul>
+          {% for i in dia.itens %}
+          <li class="prox-item setor-{{ i.setor }}{% if i.feito %} feito{% endif %}">
+            <span class="prox-hora">{% if i.hora %}{{ i.hora }}{% else %}Dia todo{% endif %}</span>
+            <span class="prox-texto">
+              <a href="{{ i.url }}">{{ i.texto }}</a>
+              {% if i.detalhe %}<small>{{ i.detalhe }}</small>{% endif %}
+            </span>
+            {% if i.tipo == "compromisso" %}
+            <form method="post" action="{% url 'cadastro:compromisso_feito' i.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+              <button type="submit" class="marcar-feito{% if i.feito %} sim{% endif %}"
+                      aria-label="{% if i.feito %}Desmarcar feito{% else %}Marcar como feito{% endif %}: {{ i.texto }}"
+                      title="{% if i.feito %}Desmarcar{% else %}Marcar como feito{% endif %}">✓</button>
+            </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% empty %}
+      <p class="vazio">Nada marcado para os próximos 7 dias.</p>
+      {% endfor %}
+    </section>
+
+    {% if ver_os and sem_data %}
+    <a class="aviso-amarelo bloco-link" href="{% url 'cadastro:manutencoes' %}?ver=sem_data">
+      {{ sem_data }} orde{{ sem_data|pluralize:"m,ns" }} de serviço sem dia marcado
+    </a>
+    {% endif %}
+
+    <section class="cartao legenda-setores" aria-label="Cores dos setores">
+      <h3>Cores</h3>
+      <ul>
+        {% for chave, nome in setores %}<li class="setor-{{ chave }}"><span class="ponto"></span>{{ nome }}</li>{% endfor %}
+      </ul>
+      {% if ver_os %}<p class="ajuda">As ordens de serviço entram como Técnico.</p>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

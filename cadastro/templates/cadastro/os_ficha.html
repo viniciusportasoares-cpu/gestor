@@ -1,0 +1,113 @@
+{% extends "cadastro/base.html" %}
+
+{# Ficha de uma ordem de serviço: o pedido, o dia marcado, o técnico,           #}
+{# o que foi feito e o histórico de mudanças (quem mudou o quê e quando).        #}
+{# LGPD: aqui aparecem só nome, conta e endereço. CPF, e-mail e telefone ficam   #}
+{# na ficha do cliente, que o perfil Técnico não abre.                           #}
+
+{% block titulo %}OS {{ os.numero }} | Gestor{% endblock %}
+{% block menu_manutencoes %}ativo{% endblock %}
+
+{% block conteudo %}
+<a class="voltar" href="{% url 'cadastro:manutencoes' %}">← Todas as ordens de serviço</a>
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>OS {{ os.numero }} · {{ os.get_tipo_display }}</h1>
+    <p class="sub">
+      {% if atrasada %}<span class="selo selo-divergente">Atrasada</span>
+      {% elif os.situacao == "concluida" %}<span class="selo selo-confirmado">Concluída</span>
+      {% elif os.situacao == "cancelada" %}<span class="selo selo-aberto">Cancelada</span>
+      {% elif os.situacao == "pendente" %}<span class="selo selo-a_confirmar">Pendente (peça ou cliente)</span>
+      {% elif os.situacao == "andamento" %}<span class="selo selo-admin">Em andamento</span>
+      {% elif os.situacao == "agendada" %}<span class="selo selo-perfil">Agendada</span>
+      {% else %}<span class="selo selo-a_confirmar">Aguardando data</span>{% endif %}
+      · Prioridade {{ os.get_prioridade_display|lower }}
+      · aberta em {{ os.criado_em|date:"d/m/Y" }}{% if os.aberta_por %} por {{ os.aberta_por.get_full_name|default:os.aberta_por.username }}{% endif %}
+    </p>
+  </div>
+  <div class="acoes">
+    <a class="botao botao-secundario" href="{% url 'cadastro:os_editar' os.pk %}">Editar</a>
+    {% if os.aberta %}<a class="botao" href="{% url 'cadastro:os_concluir' os.pk %}">Concluir</a>{% endif %}
+  </div>
+</div>
+
+<div class="os-grade">
+  <div>
+    <div class="cartao">
+      <div class="cartao-topo"><h3>Pedido</h3></div>
+      <p class="os-texto">{{ os.motivo|linebreaksbr }}</p>
+      <dl class="dados">
+        <div><dt>Dia marcado</dt><dd>{% if os.data_agendada %}{{ os.data_agendada|date:"l, d/m/Y"|capfirst }}{% if os.hora_agendada %} às {{ os.hora_agendada|time:"H:i" }}{% endif %}{% else %}<span class="pendente">ainda sem dia</span>{% endif %}</dd></div>
+        <div><dt>Técnico</dt><dd>{% if os.tecnico %}{{ os.tecnico.nome }}{% else %}<span class="pendente">a definir</span>{% endif %}</dd></div>
+        {% if os.repetir_meses %}<div><dt>Repete</dt><dd>a cada {{ os.repetir_meses }} mes{{ os.repetir_meses|pluralize:"es" }}</dd></div>{% endif %}
+        {% if os.anterior %}<div><dt>Veio da</dt><dd><a href="{% url 'cadastro:os_ficha' os.anterior.pk %}">OS {{ os.anterior.numero }}</a></dd></div>{% endif %}
+        {% for s in seguintes %}<div><dt>Próxima</dt><dd><a href="{% url 'cadastro:os_ficha' s.pk %}">OS {{ s.numero }}</a>{% if s.data_agendada %} · {{ s.data_agendada|date:"d/m/Y" }}{% endif %}</dd></div>{% endfor %}
+      </dl>
+    </div>
+
+    <div class="cartao">
+      <div class="cartao-topo"><h3>O que foi feito</h3></div>
+      {% if os.solucao %}
+        <p class="os-texto">{{ os.solucao|linebreaksbr }}</p>
+        {% if os.data_conclusao %}<p class="sub">Concluída em {{ os.data_conclusao|date:"d/m/Y" }}.</p>{% endif %}
+      {% elif os.aberta %}
+        <p class="vazio">Ainda não foi feito. Depois do atendimento, use <a href="{% url 'cadastro:os_concluir' os.pk %}">Concluir</a> e conte o que foi feito.</p>
+      {% else %}
+        <p class="vazio">Nada anotado.</p>
+      {% endif %}
+    </div>
+
+    <div class="cartao">
+      <div class="cartao-topo"><h3>Histórico desta OS</h3></div>
+      {% if historico %}
+      <ol class="os-historico">
+        {% for h in historico %}
+        <li>
+          <span class="sub">{{ h.data|date:"d/m/Y H:i" }} · {{ h.usuario_nome }} {{ h.get_acao_display|lower }}</span>
+          {% if h.alteracoes %}
+          <ul class="mudancas">
+            {% for m in h.alteracoes %}<li><b>{{ m.campo }}:</b> {% if h.acao == "editou" %}{{ m.antes }} → {% endif %}{{ m.depois|truncatechars:80 }}</li>{% endfor %}
+          </ul>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="vazio">Sem mudanças registradas.</p>{% endif %}
+    </div>
+  </div>
+
+  <aside>
+    <div class="cartao">
+      <div class="cartao-topo"><h3>Cliente</h3></div>
+      <p class="os-cliente-nome">
+        {% if ve_cliente %}<a href="{% url 'cadastro:ficha_cliente' os.cliente.pk %}">{{ os.cliente.nome }}</a>{% else %}{{ os.cliente.nome }}{% endif %}
+      </p>
+      {% if os.instalacao %}
+      <dl class="dados dados-coluna">
+        <div><dt>Conta</dt><dd>{{ os.instalacao.conta_sigma|default:"sem número" }}</dd></div>
+        <div><dt>Endereço</dt><dd>{{ os.instalacao.endereco|default:'<span class="pendente">falta informar</span>' }}</dd></div>
+      </dl>
+      <p class="os-links">
+        {% if os.instalacao.latitude is not None and ve_cliente %}<a href="{% url 'cadastro:mapa_clientes' %}?conta={{ os.instalacao.conta_sigma|urlencode }}">Ver no mapa</a>{% endif %}
+        {% if os.instalacao.endereco %}<a href="https://www.google.com/maps/search/?api=1&query={{ os.instalacao.endereco|urlencode }}" target="_blank" rel="noopener">Abrir rota no Google Maps</a>{% endif %}
+      </p>
+      {% else %}
+      <p class="vazio">Cliente ainda sem conta cadastrada.</p>
+      {% endif %}
+    </div>
+
+    {% if outras %}
+    <div class="cartao">
+      <div class="cartao-topo"><h3>Outras OS deste cliente</h3></div>
+      <ul class="lista-simples">
+        {% for o in outras %}
+        <li><a href="{% url 'cadastro:os_ficha' o.pk %}">OS {{ o.numero }}</a> · {{ o.get_tipo_display }}
+          <small>{{ o.get_situacao_display }}{% if o.data_agendada %} · {{ o.data_agendada|date:"d/m/Y" }}{% endif %}</small></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

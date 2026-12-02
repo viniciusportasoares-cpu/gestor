@@ -1,0 +1,24 @@
+# Ambiente virtual (cada um cria o seu)
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Banco de dados local: cada um gera o seu com "criar_demo"
+db.sqlite3
+db.sqlite3-journal
+
+# Arquivos gerados ao publicar
+staticfiles/
+
+# Segredos e configurações locais
+.env
+*.env
+
+# Editores e sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

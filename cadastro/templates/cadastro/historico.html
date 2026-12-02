@@ -1,0 +1,97 @@
+{% extends "cadastro/base.html" %}
+
+{# Histórico de alterações: quem mudou o quê e quando. Só administradores. #}
+{# As linhas são gravadas sozinhas pelo auditoria.py.                        #}
+
+{% block titulo %}Histórico | Gestor{% endblock %}
+{% block menu_historico %}ativo{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Histórico de alterações</h1>
+    <p class="sub">Tudo o que foi criado, editado ou removido, com o nome de quem fez. Use os filtros para achar um erro.</p>
+  </div>
+</div>
+
+{# ---------- Filtros (enviados pelo endereço, com GET) ---------- #}
+<form method="get" class="cartao filtros">
+  {% if filtros.cliente %}<input type="hidden" name="cliente" value="{{ filtros.cliente }}">{% endif %}
+  <div>
+    <label for="f-usuario">Usuário</label>
+    <select id="f-usuario" name="usuario">
+      <option value="">Todos</option>
+      {% for nome in usuarios %}<option value="{{ nome }}" {% if nome == filtros.usuario %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="f-tipo">O que foi mexido</label>
+    <select id="f-tipo" name="tipo">
+      <option value="">Tudo</option>
+      {% for tipo in tipos %}<option value="{{ tipo }}" {% if tipo == filtros.tipo %}selected{% endif %}>{{ tipo|capfirst }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="f-busca">Buscar item ou cliente</label>
+    <input id="f-busca" type="search" name="busca" value="{{ filtros.busca }}" placeholder="Ex.: cozinha, 7600">
+  </div>
+  <div>
+    <label for="f-de">De</label>
+    <input id="f-de" type="date" name="de" value="{{ filtros.de }}">
+  </div>
+  <div>
+    <label for="f-ate">Até</label>
+    <input id="f-ate" type="date" name="ate" value="{{ filtros.ate }}">
+  </div>
+  <div>
+    <button type="submit" class="botao">Filtrar</button>
+    <a class="limpar" href="{% url 'cadastro:historico' %}">Limpar</a>
+  </div>
+</form>
+
+{% if filtros.cliente %}
+<p class="aviso-amarelo">Mostrando só o cliente <strong>{{ cliente_nome|default:"selecionado" }}</strong>.
+  <a href="{% url 'cadastro:historico' %}">Ver de todos</a></p>
+{% endif %}
+
+<div class="cartao sem-espaco">
+  <div class="rolagem">
+    <table class="tabela">
+      <thead>
+        <tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Item</th><th>Cliente</th><th>O que mudou</th></tr>
+      </thead>
+      <tbody>
+        {% for h in pagina %}
+        <tr>
+          <td class="conta">{{ h.data|date:"d/m/Y H:i" }}</td>
+          <td><strong>{{ h.usuario_nome }}</strong></td>
+          <td><span class="selo acao-{{ h.acao }}">{{ h.get_acao_display }}</span></td>
+          <td><small>{{ h.tipo|capfirst }}</small><br>{{ h.objeto_texto }}</td>
+          <td>{% if h.cliente_id %}<a href="?cliente={{ h.cliente_id }}">{{ h.cliente_nome }}</a>{% else %}—{% endif %}</td>
+          <td>
+            {% if h.alteracoes %}
+            <ul class="mudancas">
+              {% for m in h.alteracoes %}
+              <li>{{ m.campo }}:
+                {% if h.acao == "editou" %}<span class="antes">{{ m.antes }}</span> → {% endif %}<span class="depois">{{ m.depois }}</span></li>
+              {% endfor %}
+            </ul>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="vazio">Nada encontrado. O histórico começa a contar a partir desta versão.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if pagina.has_other_pages %}
+<div class="paginacao">
+  {% if pagina.has_previous %}<a class="botao botao-secundario" href="?pagina={{ pagina.previous_page_number }}&{{ filtros_url }}">← Mais recentes</a>{% endif %}
+  <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+  {% if pagina.has_next %}<a class="botao botao-secundario" href="?pagina={{ pagina.next_page_number }}&{{ filtros_url }}">Mais antigos →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

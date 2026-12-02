@@ -1,0 +1,87 @@
+{% extends "cadastro/base.html" %}
+{% load static %}
+
+{# Mapa de clientes.                                                                       #}
+{# O mapa em si vem do Leaflet (biblioteca de mapas gratuita) e as imagens do mapa, do      #}
+{# OpenStreetMap/CARTO: por isso esta tela precisa de internet. Os pontos dos clientes vêm  #}
+{# desta própria página (json_script) e quem desenha é o mapa.js.                           #}
+
+{% block titulo %}Mapa de clientes | Gestor{% endblock %}
+{% block menu_mapa %}ativo{% endblock %}
+
+{% block cabeca %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
+{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Mapa de clientes</h1>
+    <p class="sub">{{ no_mapa }} de {{ total }} conta{{ total|pluralize }} no mapa. Clique numa bolinha para aproximar a região.</p>
+  </div>
+  <a class="botao botao-secundario" href="{% url 'cadastro:lista_clientes' %}">Ver em lista</a>
+</div>
+
+{% if sem_local %}
+<p class="aviso-amarelo">
+  {{ sem_local }} conta{{ sem_local|pluralize }} ainda sem localização.
+  Para colocar no mapa, abra Editar instalação e cole as coordenadas do Google Maps.
+</p>
+{% endif %}
+
+<div class="mapa-grade">
+  <div class="mapa-caixa">
+    <div id="mapa" role="application" aria-label="Mapa dos clientes"></div>
+    <div class="mapa-controles" aria-label="Controles do mapa">
+      <button type="button" data-acao="mais">{% include "cadastro/_icone.html" with nome="mais" %}<span>Aproximar</span></button>
+      <button type="button" data-acao="menos">{% include "cadastro/_icone.html" with nome="menos" %}<span>Afastar</span></button>
+      <button type="button" data-acao="reajustar">{% include "cadastro/_icone.html" with nome="alvo" %}<span>Reajustar</span></button>
+    </div>
+    <p id="mapa-sem-internet" class="mapa-aviso" hidden>
+      Não foi possível carregar o mapa. Esta tela precisa de internet para baixar as imagens do mapa.
+    </p>
+  </div>
+
+  <aside class="cartao mapa-lado" aria-labelledby="t-regioes">
+    <div class="cartao-topo"><h3 id="t-regioes">Por região</h3></div>
+    <ol class="regioes">
+      {% for r in regioes %}
+      <li>
+        <button type="button" class="regiao" data-cidade="{{ r.chave }}" aria-expanded="false">
+          <span class="regiao-nome">{{ r.nome }}</span>
+          <span class="regiao-qtd">{{ r.qtd }}</span>
+          <span class="regiao-barra"><span style="width: {% widthratio r.qtd maior 100 %}%"></span></span>
+          <span class="regiao-detalhe">{{ r.pct }}% dos clientes{% if r.mensal %} · {{ r.mensal }}/mês{% endif %}</span>
+        </button>
+        {% if r.bairros %}
+        <ul class="bairros" hidden>
+          {% for nome, qtd in r.bairros %}<li><span>{{ nome }}</span><span>{{ qtd }}</span></li>{% endfor %}
+        </ul>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+
+    {% if grupos|length > 1 %}
+    <fieldset class="mapa-filtro">
+      <legend>Mostrar</legend>
+      {% for chave, nome in grupos %}
+      <label><input type="checkbox" class="filtro-grupo" value="{{ chave }}" checked> {{ nome }}</label>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+
+    <div class="mapa-legenda">
+      <p><span class="pino-exemplo"></span> local exato ou na rua</p>
+      {% if aproximados %}<p><span class="pino-exemplo aproximado"></span> aproximado, no bairro ou no centro da cidade ({{ aproximados }})</p>{% endif %}
+      <p class="ajuda">Local errado? Na ficha do cliente, em Editar instalação, cole as coordenadas do Google Maps.</p>
+    </div>
+  </aside>
+</div>
+
+{{ dados|json_script:"dados-mapa" }}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
+<script src="{% static 'cadastro/mapa.js' %}"></script>
+{% endblock %}

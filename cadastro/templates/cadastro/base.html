@@ -1,0 +1,76 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Gestor{% endblock %}</title>
+  <link rel="icon" href="{% static 'cadastro/icone.png' %}">
+  {# Fontes Barlow (títulos condensados, com cara de sinalização) #}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="{% static 'cadastro/gr.css' %}">
+  {% block cabeca %}{% endblock %}
+</head>
+<body>
+  <div class="faixa-demo" role="note">Demonstração · dados fictícios</div>
+  {# Cabeçalho que aparece em todas as páginas #}
+  <header class="topo">
+    <div class="topo-conteudo">
+      <a class="marca" href="{% url 'cadastro:inicio' %}">
+        <img src="{% static 'cadastro/logo.png' %}" alt="Gestor, ir para o início">
+      </a>
+      <nav class="menu" aria-label="Menu principal">
+        {# Cada item do menu só aparece para o perfil que pode usá-lo #}
+        <a href="{% url 'cadastro:inicio' %}" class="{% block menu_inicio %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="inicio" %}Início</a>
+        {% if perms.cadastro.ver_clientes %}
+        <a href="{% url 'cadastro:lista_clientes' %}" class="{% block menu_clientes %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="clientes" %}Clientes</a>
+        <a href="{% url 'cadastro:mapa_clientes' %}" class="{% block menu_mapa %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="mapa" %}Mapa</a>
+        {% endif %}
+        {% if perms.cadastro.ver_agenda %}
+        <a href="{% url 'cadastro:agenda' %}" class="{% block menu_agenda %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="agenda" %}Agenda</a>
+        {% endif %}
+        {% if perms.cadastro.ver_manutencoes %}
+        <a href="{% url 'cadastro:manutencoes' %}" class="{% block menu_manutencoes %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="ferramenta" %}Manutenções</a>
+        {% endif %}
+        {% if perms.cadastro.ver_financeiro %}
+        <a href="{% url 'cadastro:financeiro_geral' %}" class="{% block menu_financeiro %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="financeiro" %}Financeiro</a>
+        {% endif %}
+        {% if perms.cadastro.ver_funcionarios or perms.cadastro.ver_financeiro_funcionarios %}
+        <a href="{% url 'cadastro:funcionarios' %}" class="{% block menu_funcionarios %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="funcionarios" %}Funcionários</a>
+        {% endif %}
+        {% if user.is_superuser %}
+        <a href="{% url 'cadastro:equipe' %}" class="{% block menu_equipe %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="equipe" %}Equipe</a>
+        <a href="{% url 'cadastro:historico' %}" class="{% block menu_historico %}{% endblock %}">
+          {% include "cadastro/_icone.html" with nome="historico" %}Histórico</a>
+        {% endif %}
+      </nav>
+      <div class="usuario">
+        <span>{{ user.first_name|default:user.get_username }}</span>
+        <form method="post" action="{% url 'cadastro:sair' %}">
+          {% csrf_token %}
+          <button type="submit">Sair</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main class="pagina">
+    {# Avisos como "Cliente cadastrado." (vêm do messages.success na view) #}
+    {% for aviso in messages %}
+      <div class="aviso aviso-{{ aviso.tags }}" role="status">{{ aviso }}</div>
+    {% endfor %}
+    {% block conteudo %}{% endblock %}
+  </main>
+
+  {% include "cadastro/_rodape.html" %}
+</body>
+</html>

@@ -1,0 +1,14 @@
+{% extends "cadastro/base.html" %}
+
+{# Página mostrada quando alguém tenta abrir algo que o perfil dele não permite. #}
+{# O Django procura um arquivo chamado 403.html sozinho.                          #}
+
+{% block titulo %}Sem permissão | Gestor{% endblock %}
+
+{% block conteudo %}
+<div class="cartao cartao-aviso">
+  <h1>Sem permissão</h1>
+  <p class="sub">O seu perfil não tem acesso a esta página. Se precisar, fale com um administrador.</p>
+  <p><a class="botao" href="{% url 'cadastro:inicio' %}">Voltar para o início</a></p>
+</div>
+{% endblock %}

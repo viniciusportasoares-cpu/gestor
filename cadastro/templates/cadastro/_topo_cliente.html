@@ -1,0 +1,28 @@
+{# Topo da ficha do cliente: nome, botões e as abas Técnico / Financeiro.  #}
+{# Usado nas duas abas (com include), para não repetir o código. #}
+
+<a class="voltar" href="{% url 'cadastro:lista_clientes' %}">← Todos os clientes</a>
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>{{ cliente.nome }}</h1>
+    <p class="sub">
+      {{ cliente.get_grupo_display }}
+      · <span class="selo selo-{{ cliente.validacao }}">{{ cliente.get_validacao_display }}</span>
+    </p>
+  </div>
+  <div class="acoes">
+    {% if user.is_superuser %}
+    <a class="link" href="{% url 'cadastro:historico' %}?cliente={{ cliente.pk }}">Histórico deste cliente</a>
+    {% endif %}
+    <a class="botao botao-secundario" href="{% url 'cadastro:editar_cliente' cliente.pk %}">Editar cliente</a>
+    <a class="botao" href="{% url 'cadastro:nova_instalacao' cliente.pk %}">+ Nova instalação</a>
+  </div>
+</div>
+
+<nav class="abas">
+  <a href="{% url 'cadastro:ficha_cliente' cliente.pk %}" class="{% if aba == 'tecnico' %}ativa{% endif %}">Técnico</a>
+  {% if perms.cadastro.ver_financeiro %}
+  <a href="{% url 'cadastro:financeiro_cliente' cliente.pk %}" class="{% if aba == 'financeiro' %}ativa{% endif %}">Financeiro</a>
+  {% endif %}
+</nav>

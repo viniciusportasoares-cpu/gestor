@@ -1,0 +1,201 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Contas a pagar da GR, mês a mês.                                           #}
+{# A situação (paga, atrasada, a vencer) é calculada pela data de hoje:       #}
+{# ninguém precisa trocar "A VENCER" por "ATRASADO" à mão.                    #}
+
+{% block titulo %}Contas a pagar de {{ nome_mes }} | Gestor{% endblock %}
+{% block menu_financeiro %}ativo{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Financeiro</h1>
+    <p class="sub">O que a GR tem para pagar no mês: o que já foi pago, o que está para vencer e o que atrasou.</p>
+  </div>
+  <div class="acoes-topo">
+    <a class="botao botao-secundario" href="{% url 'cadastro:acordo_novo' %}">+ Parcelamento</a>
+    <a class="botao" href="{% url 'cadastro:conta_nova' %}?mes={{ mes }}">+ Conta avulsa</a>
+  </div>
+</div>
+
+{% include "cadastro/_abas_financeiro.html" %}
+{% include "cadastro/_abas_pagar.html" %}
+
+{% if faltam_fixas %}
+<form method="post" action="{% url 'cadastro:abrir_mes_pagar' mes %}" class="aviso-amarelo linha-acao">
+  {% csrf_token %}
+  <span>{{ faltam_fixas }} conta{{ faltam_fixas|pluralize }} fixa{{ faltam_fixas|pluralize }} ainda não {{ faltam_fixas|pluralize:"está,estão" }} em {{ nome_mes }}.</span>
+  <button type="submit" class="botao botao-pequeno">Abrir o mês</button>
+</form>
+{% endif %}
+
+{# ---------- Escolher o mês ---------- #}
+<div class="seletor-mes">
+  <a class="botao botao-secundario" href="?mes={{ anterior }}">← Mês anterior</a>
+  <h2>{{ nome_mes|capfirst }}</h2>
+  <a class="botao botao-secundario" href="?mes={{ proximo }}">Próximo mês →</a>
+  {% if not e_mes_atual %}<a class="link" href="{% url 'cadastro:contas_pagar' %}">Voltar para o mês atual</a>{% endif %}
+</div>
+
+{# ---------- Totais do mês ---------- #}
+<div class="resumo">
+  <div class="numero"><strong>{{ totais.total|moeda }}</strong><span>total do mês ({{ qtd_total }} conta{{ qtd_total|pluralize }})</span></div>
+  <div class="numero positivo"><strong>{{ totais.paga|moeda }}</strong><span>já pago ({{ qtd.paga|default:0 }})</span></div>
+  <div class="numero"><strong>{{ totais.a_vencer|moeda }}</strong><span>a vencer ({{ qtd.a_vencer|default:0 }})</span></div>
+  <div class="numero {% if totais.atrasada %}negativo{% endif %}"><strong>{{ totais.atrasada|moeda }}</strong><span>atrasado ({{ qtd.atrasada|default:0 }})</span></div>
+  {% if totais.negociacao %}
+  <div class="numero alerta"><strong>{{ totais.negociacao|moeda }}</strong><span>em negociação ({{ qtd.negociacao }})</span></div>
+  {% endif %}
+</div>
+
+{# ---------- Atrasadas de meses anteriores ---------- #}
+{% if anteriores %}
+<div class="cartao">
+  <div class="cartao-topo">
+    <h3>Ainda não pagas de meses anteriores · {{ total_anteriores|moeda }}</h3>
+  </div>
+  <div class="rolagem">
+    <table class="tabela">
+      <thead><tr><th>Venceu</th><th>Conta</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+        {% for c in anteriores %}
+        <tr>
+          <td>{% if c.vencimento %}{{ c.vencimento|date:"d/m/Y" }}{% else %}{{ c.competencia|date:"m/Y" }}{% endif %}</td>
+          <td>{{ c.descricao }}{% if c.observacao %}<br><small>{{ c.observacao }}</small>{% endif %}</td>
+          <td class="num">{{ c.valor|moeda }}</td>
+          <td>{% if c.sit == "negociacao" %}<span class="selo selo-a_confirmar">Em negociação</span>{% else %}<span class="selo selo-divergente">Atrasada</span>{% endif %}</td>
+          <td class="acoes-linha">
+            <a class="botao botao-pequeno" href="{% url 'cadastro:conta_paga' c.pk %}">Marcar paga</a>
+            <a class="link" href="{% url 'cadastro:conta_editar' c.pk %}">Editar</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{# ---------- Filtros ---------- #}
+<form method="get" class="cartao filtros">
+  <input type="hidden" name="mes" value="{{ mes }}">
+  <div>
+    <label for="f-sit">Situação</label>
+    <select id="f-sit" name="situacao" onchange="this.form.submit()">
+      <option value="">Todas</option>
+      {% for chave, texto in situacoes.items %}
+      <option value="{{ chave }}" {% if filtro_sit == chave %}selected{% endif %}>{{ texto }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="f-cat">Categoria</label>
+    <select id="f-cat" name="categoria" onchange="this.form.submit()">
+      <option value="">Todas</option>
+      {% for chave, texto in categorias %}
+      <option value="{{ chave }}" {% if filtro_cat == chave %}selected{% endif %}>{{ texto }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <noscript><div><button class="botao botao-secundario" type="submit">Filtrar</button></div></noscript>
+</form>
+
+{# ---------- Contas do mês ---------- #}
+<div class="cartao sem-espaco">
+  <div class="rolagem">
+    <table class="tabela">
+      <thead>
+        <tr><th>Vence</th><th>Conta</th><th>Categoria</th><th class="num">Valor</th><th>Situação</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for c in contas %}
+        <tr>
+          <td>{{ c.vencimento|date:"d/m"|default:"—" }}</td>
+          <td>
+            {{ c.descricao }}{% if c.conta_fixa_id %} <small title="Conta fixa: repete todo mês">↻</small>{% endif %}
+            {% if c.acordo %}<span class="parcela">parcela {{ c.parcela|default:"?" }} de {{ c.acordo.total_parcelas }}</span>{% endif %}
+            {% if c.fornecedor %}<br><small><a href="{% url 'cadastro:fornecedor_ficha' c.fornecedor.pk %}">{{ c.fornecedor.nome }}</a></small>{% endif %}
+            {% if c.observacao %}<br><small>{{ c.observacao }}</small>{% endif %}
+          </td>
+          <td><small>{{ c.get_categoria_display }}</small></td>
+          <td class="num">{{ c.valor|moeda }}</td>
+          <td>
+            {% if c.sit == "paga" %}
+              <span class="selo selo-confirmado">Paga</span>
+              <small>{% if c.data_pagamento %}em {{ c.data_pagamento|date:"d/m" }}{% else %}dia não informado{% endif %}{% if c.valor_pago is not None %} · {{ c.valor_pago|moeda }}{% endif %}</small>
+            {% elif c.sit == "atrasada" %}
+              <span class="selo selo-divergente">Atrasada</span>
+            {% elif c.sit == "negociacao" %}
+              <span class="selo selo-a_confirmar">Em negociação</span>
+            {% else %}
+              <span class="selo selo-aberto">A vencer</span>
+            {% endif %}
+          </td>
+          <td class="acoes-linha">
+            {% if c.sit != "paga" %}<a class="botao botao-pequeno" href="{% url 'cadastro:conta_paga' c.pk %}">Marcar paga</a>{% endif %}
+            <a class="link" href="{% url 'cadastro:conta_editar' c.pk %}">Editar</a>
+            <a class="link link-perigo" href="{% url 'cadastro:conta_remover' c.pk %}">Remover</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="vazio">
+          {% if qtd_total %}Nenhuma conta com esse filtro.{% else %}Nenhuma conta lançada neste mês.{% if faltam_fixas %} Clique em “Abrir o mês” para lançar as contas fixas.{% endif %}{% endif %}
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{# ---------- Funcionários: custo estimado do mês (não entra nos totais acima) ---------- #}
+{% if equipe %}
+<div class="cartao">
+  <div class="cartao-topo">
+    <h3>Funcionários · custo estimado em {{ nome_mes }}: {{ equipe.total|moeda }}</h3>
+    <a class="link" href="{% url 'cadastro:funcionarios' %}">Ver funcionários</a>
+  </div>
+  <p class="ajuda">
+    Salário + VR pelos dias do calendário + cesta + ajuda de custo + bonificação fixa.
+    Não inclui horas extras nem encargos (INSS, FGTS), que vêm do contador.
+    {% if equipe.folha_lancada %}
+      Lançado neste mês como <strong>Folha e benefícios</strong>: {{ equipe.folha_lancada|moeda }}
+      (diferença de {{ equipe.diferenca|moeda }}). Por isso este valor não entra nos totais lá de cima: seria contado duas vezes.
+    {% else %}
+      <strong>A folha deste mês ainda não foi lançada como conta.</strong> Para a previsão do mês, some {{ equipe.total|moeda }} ao total.
+    {% endif %}
+  </p>
+  {% if equipe.sem_salario %}<p class="aviso-amarelo">{{ equipe.sem_salario }} funcionário{{ equipe.sem_salario|pluralize }} sem salário informado.</p>{% endif %}
+  <details>
+    <summary>Ver por funcionário ({{ equipe.linhas|length }})</summary>
+    <table class="tabela">
+      <thead><tr><th>Funcionário</th><th>Escala</th><th class="num">Custo no mês</th></tr></thead>
+      <tbody>
+        {% for l in equipe.linhas %}
+        <tr>
+          <td><a href="{% url 'cadastro:funcionario_ficha' l.func.pk %}">{{ l.func.nome }}</a>{% if l.func.situacao == 'afastado_inss' %} <small>(afastado INSS)</small>{% endif %}</td>
+          <td><small>{{ l.func.descricao_escala }}</small></td>
+          <td class="num">{{ l.custo|moeda }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</div>
+{% endif %}
+
+{# ---------- Por categoria ---------- #}
+{% if por_categoria %}
+<div class="cartao">
+  <div class="cartao-topo"><h3>Para onde vai o dinheiro em {{ nome_mes }}</h3></div>
+  <table class="tabela">
+    <tbody>
+      {% for nome, valor in por_categoria %}
+      <tr><td>{{ nome }}</td><td class="num">{{ valor|moeda }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

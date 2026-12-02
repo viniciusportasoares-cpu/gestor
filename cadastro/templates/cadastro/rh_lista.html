@@ -1,0 +1,73 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Lista de funcionários. O salário e o custo só aparecem para quem tem a chave do financeiro dos funcionários. #}
+
+{% block titulo %}Funcionários | Gestor{% endblock %}
+{% block menu_funcionarios %}ativo{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Funcionários</h1>
+    <p class="sub">{{ funcionarios|length }} funcionário{{ funcionarios|length|pluralize }}{% if not mostrar_desligados %} (sem os desligados){% endif %}</p>
+  </div>
+  <div class="acoes">
+    {% if ve_salario %}<a class="botao botao-secundario" href="{% url 'cadastro:folha_mes' %}">Folha do mês</a>{% endif %}
+    {% if pode_cadastrar %}<a class="botao" href="{% url 'cadastro:funcionario_novo' %}">+ Novo funcionário</a>{% endif %}
+  </div>
+</div>
+
+<form class="busca" method="get">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Buscar pelo nome">
+  {% if mostrar_desligados %}<input type="hidden" name="desligados" value="1">{% endif %}
+  <button type="submit" class="botao">Buscar</button>
+  {% if mostrar_desligados %}
+    <a class="limpar" href="?">Esconder desligados</a>
+  {% else %}
+    <a class="limpar" href="?desligados=1">Mostrar desligados</a>
+  {% endif %}
+</form>
+
+<div class="cartao sem-espaco">
+  <div class="rolagem">
+    <table class="tabela">
+      <thead>
+        <tr>
+          <th>Cód.</th><th>Nome</th><th>Cargo</th><th>Escala</th><th>Situação</th>
+          {% if ve_salario %}<th class="num">Salário</th><th class="num">Custo/mês</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in funcionarios %}
+        <tr class="clicavel {% if f.situacao == 'desligado' %}antigo{% endif %}" data-link="{% url 'cadastro:funcionario_ficha' f.pk %}">
+          <td class="conta">{{ f.codigo_folha|default:"—" }}</td>
+          <td><a href="{% url 'cadastro:funcionario_ficha' f.pk %}">{{ f.nome }}</a></td>
+          <td>{{ f.cargo|default:"—" }}</td>
+          <td>{{ f.descricao_escala }}</td>
+          <td><span class="selo situacao-{{ f.situacao }}">{{ f.get_situacao_display }}</span></td>
+          {% if ve_salario %}
+          <td class="num">{{ f.salario|moeda }}</td>
+          <td class="num">{{ f.custo|moeda }}</td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="vazio">Nenhum funcionário encontrado.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if ve_salario and funcionarios %}
+      <tfoot>
+        <tr><td colspan="6"><strong>Custo base mensal da equipe</strong> <small>(sem horas extras e encargos)</small></td>
+          <td class="num"><strong>{{ total_custo|moeda }}</strong></td></tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll("tr[data-link]").forEach(function (linha) {
+    linha.addEventListener("click", function () { window.location = linha.dataset.link; });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,204 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Aba Financeiro da ficha do cliente.                                    #}
+{# Os números vêm prontos do financeiro.py (a view só repassa).          #}
+{# |moeda é o nosso filtro que mostra o valor como R$ 1.234,56.            #}
+
+{% block titulo %}Financeiro · {{ cliente.nome }} | Gestor{% endblock %}
+{% block menu_clientes %}ativo{% endblock %}
+
+{% block conteudo %}
+{% include "cadastro/_topo_cliente.html" %}
+
+{# ---------- Resumo do cliente ---------- #}
+<div class="resumo">
+  <div class="numero">
+    <strong>{{ total.mensalidade|moeda }}</strong>
+    <span>mensalidade total</span>
+  </div>
+  <div class="numero {% if total.lucro_mensal < 0 %}negativo{% else %}positivo{% endif %}">
+    <strong>{{ total.lucro_mensal|moeda }}</strong>
+    <span>lucro por mês{% if not generico %} (menos chips){% endif %}</span>
+  </div>
+  <div class="numero {% if total.lucro_vendas < 0 %}negativo{% else %}positivo{% endif %}">
+    <strong>{{ total.lucro_vendas|moeda }}</strong>
+    <span>lucro nas vendas e serviços</span>
+  </div>
+  <div class="numero">
+    <strong>{{ total.investido|moeda }}</strong>
+    <span>investido em comodato{% if not generico %} / da GR{% endif %}</span>
+  </div>
+  <div class="numero {% if total.pendentes %}alerta{% endif %}">
+    <strong>{{ total.pendentes }}</strong>
+    <span>valor{{ total.pendentes|pluralize:"es" }} não informado{{ total.pendentes|pluralize }}</span>
+  </div>
+</div>
+
+{# ---------- Gráfico de pizza: mensal x instalação ---------- #}
+<div class="cartao">
+  <div class="cartao-topo"><h3>De onde vem o lucro deste cliente</h3></div>
+  {% if total.grafico %}
+  {% include "cadastro/_pizza.html" with grafico=total.grafico rotulo="Gráfico de pizza do lucro do cliente" %}
+  <p class="ajuda">Lembrete: a mensalidade entra <strong>todo mês</strong>; o lucro dos equipamentos entrou <strong>uma vez</strong>, na instalação.</p>
+  {% else %}
+  <p class="vazio">O gráfico aparece quando houver mensalidade ou lucro nos equipamentos informados.</p>
+  {% endif %}
+</div>
+
+{% if total.sem_mensalidade %}
+<p class="aviso-amarelo">
+  {{ total.sem_mensalidade }} conta{{ total.sem_mensalidade|pluralize }} sem mensalidade informada:
+  ela{{ total.sem_mensalidade|pluralize }} não entra{{ total.sem_mensalidade|pluralize:"m" }} nos totais acima.
+</p>
+{% endif %}
+
+{# ---------- Uma seção para cada instalação ---------- #}
+{% for r in resumos %}
+<section class="instalacao">
+  <div class="instalacao-topo">
+    <div>
+      <h2>Conta {{ r.instalacao.conta_sigma|default:"sem número" }}</h2>
+      <p class="sub">{{ r.instalacao.endereco|default:"Endereço não informado" }}</p>
+    </div>
+    <div class="acoes">
+      <a class="botao botao-secundario" href="{% url 'cadastro:editar_instalacao' r.instalacao.pk %}">Editar mensalidade</a>
+      <a class="botao" href="{% url 'cadastro:valores_instalacao' r.instalacao.pk %}">Editar valores</a>
+    </div>
+  </div>
+
+  {# --- Mensal --- #}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>Todo mês</h3></div>
+    <dl class="dados">
+      <div><dt>Mensalidade</dt><dd>{% if r.mensalidade is not None %}{{ r.mensalidade|moeda }}{% else %}<span class="pendente">não informada</span>{% endif %}</dd></div>
+      <div><dt>Vencimento</dt><dd>{% if r.instalacao.dia_vencimento %}todo dia {{ r.instalacao.dia_vencimento }}{% else %}—{% endif %}</dd></div>
+      <div><dt>Forma de pagamento</dt><dd>{{ r.instalacao.get_forma_pagamento_display|default:"—" }}</dd></div>
+      <div><dt>{% if generico %}Cliente desde{% else %}Início do monitoramento{% endif %}</dt><dd>{{ r.instalacao.data_inicio|date:"d/m/Y"|default:"—" }}</dd></div>
+      {% if not generico %}
+      <div><dt>Custo dos chips</dt><dd>
+        {{ r.custo_chips|moeda }}
+        {% if r.chips_sem_custo %}<span class="pendente">+ {{ r.chips_sem_custo }} chip{{ r.chips_sem_custo|pluralize }} sem custo informado</span>{% endif %}
+      </dd></div>
+      {% endif %}
+      <div><dt>Lucro por mês</dt><dd>
+        {% if r.lucro_mensal is not None %}
+          <strong class="{% if r.lucro_mensal < 0 %}texto-negativo{% else %}texto-positivo{% endif %}">{{ r.lucro_mensal|moeda }}</strong>
+        {% else %}<span class="pendente">falta a mensalidade</span>{% endif %}
+      </dd></div>
+    </dl>
+  </div>
+
+  {# --- Equipamentos e serviços --- #}
+  <div class="cartao">
+    <div class="cartao-topo">
+      <h3>Equipamentos e serviços</h3>
+      <div class="acoes">
+        <a class="link" href="{% url 'cadastro:valores_instalacao' r.instalacao.pk %}">Editar valores</a>
+        <a class="link" href="{% url 'cadastro:novo_servico' r.instalacao.pk %}">+ Adicionar serviço (mão de obra, visita...)</a>
+      </div>
+    </div>
+    <div class="rolagem">
+      <table class="tabela">
+        <thead>
+          <tr><th>Item</th><th>Situação</th><th class="num">Custo GR</th><th class="num">Cobrado</th><th class="num">Resultado</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for linha in r.linhas %}
+          <tr>
+            <td>{{ linha.item }}</td>
+            <td>{{ linha.situacao }}</td>
+            <td class="num">{{ linha.custo|moeda }}</td>
+            <td class="num">{{ linha.cobrado|moeda }}</td>
+            <td class="num">
+              {% if linha.natureza == "venda" %}
+                <strong class="{% if linha.resultado < 0 %}texto-negativo{% else %}texto-positivo{% endif %}">{{ linha.resultado|moeda }}</strong>
+              {% elif linha.natureza == "investimento" %}
+                <span class="investimento">investimento</span>
+              {% else %}
+                <span class="pendente">falta informar</span>
+              {% endif %}
+            </td>
+            <td class="acoes-linha"><a class="link" href="{{ linha.editar_url }}">Editar</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="vazio">Nenhum equipamento ou serviço nesta conta.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="totais">
+      <div><span>Vendas e serviços</span><strong>{{ r.vendas_cobrado|moeda }}</strong><small>cobrado</small></div>
+      <div><span>Custo dessas vendas</span><strong>{{ r.vendas_custo|moeda }}</strong><small>GR pagou</small></div>
+      <div><span>Lucro nas vendas</span><strong class="{% if r.lucro_vendas < 0 %}texto-negativo{% else %}texto-positivo{% endif %}">{{ r.lucro_vendas|moeda }}</strong>
+        <small>{% if r.lucro_vendas < 0 %}prejuízo{% elif r.lucro_vendas == 0 %}sem lucro{% else %}lucro{% endif %}</small></div>
+      <div><span>Investido (comodato / da GR)</span><strong>{{ r.investido|moeda }}</strong>
+        <small>
+          {% if r.meses_retorno %}volta em {{ r.meses_retorno }} {% if r.meses_retorno == 1 %}mês{% else %}meses{% endif %} de mensalidade
+          {% elif r.investido %}falta a mensalidade para calcular o retorno
+          {% else %}nada em comodato{% endif %}
+        </small></div>
+    </div>
+  </div>
+
+  {# --- Pagamentos das mensalidades --- #}
+  <div class="cartao">
+    <div class="cartao-topo">
+      <h3>Pagamentos das mensalidades</h3>
+      {% if r.mensalidade is not None %}
+      <a class="link" href="{% url 'cadastro:registrar_pagamento' r.instalacao.pk mes_atual %}">+ Registrar pagamento deste mês</a>
+      {% endif %}
+    </div>
+    <div class="rolagem">
+      <table class="tabela">
+        <thead><tr><th>Mês</th><th>Pago em</th><th>Forma</th><th class="num">Valor</th><th></th></tr></thead>
+        <tbody>
+          {% for pag in r.instalacao.pagamentos.all|slice:":12" %}
+          <tr>
+            <td>{{ pag.competencia|date:"m/Y" }}</td>
+            <td>{% if pag.data_pagamento %}{{ pag.data_pagamento|date:"d/m/Y" }}{% else %}<small>dia não informado</small>{% endif %}</td>
+            <td>{{ pag.get_forma_display }}</td>
+            <td class="num">{{ pag.valor|moeda }}</td>
+            <td class="acoes-linha"><a class="link" href="{% url 'cadastro:registrar_pagamento' r.instalacao.pk pag.competencia|date:'Y-m' %}">Editar</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="vazio">Nenhum pagamento registrado.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="ajuda">Mostra os últimos 12. A situação de todas as contas no mês fica em Financeiro › Recebimentos.</p>
+  </div>
+
+  {# --- Serviços cadastrados (para editar ou remover) --- #}
+  {% if r.instalacao.servicos.all %}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>Serviços cobrados</h3></div>
+    <div class="rolagem">
+      <table class="tabela">
+        <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th class="num">Cobrado</th><th class="num">Custo</th><th></th></tr></thead>
+        <tbody>
+          {% for s in r.instalacao.servicos.all %}
+          <tr>
+            <td>{{ s.data|date:"d/m/Y"|default:"—" }}</td>
+            <td>{{ s.get_tipo_display }}</td>
+            <td>{{ s.descricao|default:"—" }}</td>
+            <td class="num">{{ s.preco_cobrado|moeda }}</td>
+            <td class="num">{{ s.custo|moeda }}</td>
+            <td class="acoes-linha">
+              <a class="link" href="{% url 'cadastro:editar_servico' s.pk %}">Editar</a>
+              <a class="link link-perigo" href="{% url 'cadastro:remover' 'servico' s.pk %}">Remover</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% empty %}
+<div class="cartao"><p class="vazio">Este cliente ainda não tem instalação.</p></div>
+{% endfor %}
+{% endblock %}

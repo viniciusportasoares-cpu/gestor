@@ -1,0 +1,12 @@
+{% extends "cadastro/base.html" %}
+
+{# Página simples de aviso (ex.: módulo em construção, acesso sem perfil). #}
+
+{% block titulo %}{{ titulo }} | Gestor{% endblock %}
+
+{% block conteudo %}
+<div class="cartao cartao-aviso">
+  <h1>{{ titulo }}</h1>
+  <p class="sub">{{ texto }}</p>
+</div>
+{% endblock %}

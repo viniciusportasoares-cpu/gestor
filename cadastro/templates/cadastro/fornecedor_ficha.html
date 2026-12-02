@@ -1,0 +1,130 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Ficha do fornecedor: dados, contas fixas, parcelamentos, quanto foi pago por mês e as últimas contas. #}
+
+{% block titulo %}{{ f.nome }} | Fornecedores | Gestor{% endblock %}
+{% block menu_financeiro %}ativo{% endblock %}
+
+{% block conteudo %}
+<a class="voltar" href="{% url 'cadastro:fornecedores' %}">← Fornecedores</a>
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>{{ f.nome }}{% if not f.ativo %} <small>(inativo)</small>{% endif %}</h1>
+    <p class="sub">{{ f.get_categoria_display }}{% if f.forma_pagamento %} · paga por {{ f.get_forma_pagamento_display|lower }}{% endif %}{% if f.observacao %} · {{ f.observacao }}{% endif %}</p>
+  </div>
+  <div class="acoes-topo">
+    <a class="botao botao-secundario" href="{% url 'cadastro:fornecedor_editar' f.pk %}">Editar e contas fixas</a>
+    <a class="botao" href="{% url 'cadastro:conta_nova' %}">+ Conta avulsa</a>
+  </div>
+</div>
+
+<div class="resumo">
+  <div class="numero"><strong>{{ pago_ano|moeda }}</strong><span>pago em {{ ano }}</span></div>
+  <div class="numero"><strong>{{ qtd_contas }}</strong><span>conta{{ qtd_contas|pluralize }} no site</span></div>
+</div>
+
+{% if mudancas %}
+<div class="aviso-amarelo">
+  <strong>O valor mudou:</strong>
+  {% for m in mudancas %}
+    {{ m.fixa.descricao }} foi de {{ m.de|moeda }} para {{ m.para|moeda }} em {{ m.mes|date:"m/Y" }}{% if not forloop.last %}; {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="duas-colunas">
+  {# ---------- Contas fixas ---------- #}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>Contas fixas (todo mês)</h3></div>
+    {% if fixas %}
+    <table class="tabela">
+      <thead><tr><th>Conta</th><th>Dia</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+        {% for fx in fixas %}
+        <tr>
+          <td>{{ fx.descricao }}{% if not fx.ativa %} <small>(desativada)</small>{% endif %}</td>
+          <td>{{ fx.dia_vencimento|default:"—" }}</td>
+          <td class="num">{{ fx.valor|moeda }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="vazio">Nenhuma conta fixa. Se este fornecedor cobra todo mês, cadastre em “Editar e contas fixas”.</p>
+    {% endif %}
+  </div>
+
+  {# ---------- Pago por mês ---------- #}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>Por mês</h3></div>
+    {% if meses %}
+    <table class="tabela">
+      <thead><tr><th>Mês</th><th class="num">Contas</th><th class="num">Pago</th></tr></thead>
+      <tbody>
+        {% for m in meses %}
+        <tr>
+          <td><a href="{% url 'cadastro:contas_pagar' %}?mes={{ m.mes|date:'Y-m' }}">{{ m.nome }}</a></td>
+          <td class="num">{{ m.total|moeda }}</td>
+          <td class="num">{{ m.pago|moeda }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="vazio">Ainda não tem contas.</p>
+    {% endif %}
+  </div>
+</div>
+
+{# ---------- Parcelamentos ---------- #}
+{% if acordos %}
+<div class="cartao">
+  <div class="cartao-topo"><h3>Parcelamentos</h3></div>
+  <table class="tabela">
+    <thead><tr><th>Parcelamento</th><th>Parcelas</th><th class="num">Falta pagar</th></tr></thead>
+    <tbody>
+      {% for r in acordos %}
+      <tr>
+        <td>{{ r.a.descricao }}</td>
+        <td>{{ r.pagas|add:r.antes_do_site }} de {{ r.a.total_parcelas }} pagas</td>
+        <td class="num">{{ r.falta|moeda }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{# ---------- Últimas contas ---------- #}
+<div class="cartao sem-espaco">
+  <div class="cartao-topo cartao-topo-dentro"><h3>Últimas contas</h3></div>
+  <div class="rolagem">
+    <table class="tabela">
+      <thead><tr><th>Vence</th><th>Conta</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+        {% for c in contas %}
+        <tr>
+          <td>{% if c.vencimento %}{{ c.vencimento|date:"d/m/Y" }}{% else %}{{ c.competencia|date:"m/Y" }}{% endif %}</td>
+          <td>{{ c.descricao }}{% if c.acordo %}<span class="parcela">parcela {{ c.parcela|default:"?" }} de {{ c.acordo.total_parcelas }}</span>{% endif %}</td>
+          <td class="num">{{ c.valor|moeda }}</td>
+          <td>
+            {% if c.sit == "paga" %}<span class="selo selo-confirmado">Paga</span>
+            {% elif c.sit == "atrasada" %}<span class="selo selo-divergente">Atrasada</span>
+            {% elif c.sit == "negociacao" %}<span class="selo selo-a_confirmar">Em negociação</span>
+            {% else %}<span class="selo selo-aberto">A vencer</span>{% endif %}
+          </td>
+          <td class="acoes-linha">
+            {% if c.sit != "paga" %}<a class="botao botao-pequeno" href="{% url 'cadastro:conta_paga' c.pk %}">Marcar paga</a>{% endif %}
+            <a class="link" href="{% url 'cadastro:conta_editar' c.pk %}">Editar</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="vazio">Nenhuma conta deste fornecedor ainda.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

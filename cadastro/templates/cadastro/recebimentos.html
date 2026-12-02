@@ -1,0 +1,80 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Recebimentos do mês: quem pagou, quem está em aberto e quem está atrasado. #}
+{# Os números vêm de financeiro.recebimentos_mes().                          #}
+
+{% block titulo %}Recebimentos de {{ rec.nome_mes }} | Gestor{% endblock %}
+{% block menu_financeiro %}ativo{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Financeiro</h1>
+    <p class="sub">Quem já pagou a mensalidade do mês, quem ainda vai pagar e quem está atrasado.</p>
+  </div>
+</div>
+
+{% include "cadastro/_abas_financeiro.html" %}
+
+{# ---------- Escolher o mês ---------- #}
+<div class="seletor-mes">
+  <a class="botao botao-secundario" href="?mes={{ anterior }}">← Mês anterior</a>
+  <h2>{{ rec.nome_mes|capfirst }}</h2>
+  <a class="botao botao-secundario" href="?mes={{ proximo }}">Próximo mês →</a>
+  {% if not e_mes_atual %}<a class="link" href="{% url 'cadastro:recebimentos' %}">Voltar para o mês atual</a>{% endif %}
+</div>
+
+{# ---------- Totais do mês ---------- #}
+<div class="resumo">
+  <div class="numero"><strong>{{ rec.totais.previsto|moeda }}</strong><span>previsto no mês</span></div>
+  <div class="numero positivo"><strong>{{ rec.totais.recebido|moeda }}</strong><span>recebido ({{ rec.qtd.pago }} pago{{ rec.qtd.pago|pluralize }})</span></div>
+  <div class="numero"><strong>{{ rec.totais.aberto|moeda }}</strong><span>em aberto, ainda não venceu</span></div>
+  <div class="numero {% if rec.totais.atrasado %}negativo{% endif %}"><strong>{{ rec.totais.atrasado|moeda }}</strong><span>atrasado ({{ rec.qtd.atrasado }} conta{{ rec.qtd.atrasado|pluralize }})</span></div>
+</div>
+
+{# ---------- Uma linha por conta ---------- #}
+<div class="cartao sem-espaco">
+  <div class="rolagem">
+    <table class="tabela">
+      <thead>
+        <tr><th>Vence</th><th>Cliente</th><th>Conta</th><th class="num">Mensalidade</th><th>Situação</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for l in rec.linhas %}
+        <tr>
+          <td>{{ l.vencimento|date:"d/m" }}</td>
+          <td><a href="{% url 'cadastro:financeiro_cliente' l.inst.cliente.pk %}">{{ l.inst.cliente.nome }}</a></td>
+          <td class="conta">{{ l.inst.conta_sigma|default:"—" }}</td>
+          <td class="num">{{ l.inst.mensalidade|moeda }}</td>
+          <td>
+            {% if l.status == "pago" %}
+              <span class="selo selo-confirmado">Pago</span>
+              <small>{% if l.pagamento.data_pagamento %}em {{ l.pagamento.data_pagamento|date:"d/m" }}{% else %}dia não informado{% endif %} · {{ l.pagamento.get_forma_display }}</small>
+            {% elif l.status == "parcial" %}
+              <span class="selo selo-a_confirmar">Pago em parte</span>
+              <small>{{ l.pagamento.valor|moeda }} · falta {{ l.falta|moeda }}</small>
+            {% elif l.status == "atrasado" %}
+              <span class="selo selo-divergente">Atrasado</span>
+              <small>há {{ l.dias_atraso }} dia{{ l.dias_atraso|pluralize }}</small>
+            {% else %}
+              <span class="selo selo-aberto">Em aberto</span>
+            {% endif %}
+          </td>
+          <td class="acoes-linha">
+            {% if l.pagamento %}
+              <a class="link" href="{% url 'cadastro:registrar_pagamento' l.inst.pk mes %}">Editar</a>
+              <a class="link link-perigo" href="{% url 'cadastro:remover' 'pagamento' l.pagamento.pk %}">Remover</a>
+            {% else %}
+              <a class="botao botao-pequeno" href="{% url 'cadastro:registrar_pagamento' l.inst.pk mes %}">Registrar pagamento</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="vazio">Nenhuma conta com mensalidade neste mês. Preencha a mensalidade em Editar mensalidade, na aba Financeiro de cada cliente.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

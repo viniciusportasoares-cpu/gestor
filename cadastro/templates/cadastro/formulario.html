@@ -1,0 +1,121 @@
+{% extends "cadastro/base.html" %}
+
+{# Um template só para todos os formulários do site.                         #}
+{# A view manda:                                                             #}
+{#   titulo, voltar                                                          #}
+{#   secoes    = lista de (título, formulário)  -> campos lado a lado        #}
+{#   conjuntos = lista de formsets              -> tabela, uma linha por item #}
+{#   botao     = texto do botão (se não vier, "Salvar")                      #}
+
+{% block titulo %}{{ titulo }} | Gestor{% endblock %}
+{# Qual item do menu fica aceso: a view manda "menu" (sem nada = Clientes) #}
+{% block menu_clientes %}{% if not menu or menu == "clientes" %}ativo{% endif %}{% endblock %}
+{% block menu_agenda %}{% if menu == "agenda" %}ativo{% endif %}{% endblock %}
+{% block menu_manutencoes %}{% if menu == "manutencoes" %}ativo{% endif %}{% endblock %}
+
+{% block conteudo %}
+<a class="voltar" href="{{ voltar }}">← Voltar</a>
+
+<div class="cabecalho-pagina">
+  <h1>{{ titulo }}</h1>
+</div>
+
+{# novalidate: quem confere os campos é o Django, com mensagens em português #}
+<form method="post" class="formulario" novalidate>
+  {# csrf_token: proteção obrigatória do Django contra formulários falsos #}
+  {% csrf_token %}
+
+  {# ---------- Formulários comuns ---------- #}
+  {% for nome_secao, form in secoes %}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>{{ nome_secao }}</h3></div>
+
+    {% for erro in form.non_field_errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+    {% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
+
+    <div class="grade-campos">
+      {% for campo in form.visible_fields %}
+      <div class="campo{% if campo.errors %} com-erro{% endif %}">
+        <label for="{{ campo.id_for_label }}">
+          {{ campo.label }}{% if campo.field.required %} <span class="obrigatorio">*</span>{% endif %}
+        </label>
+        {{ campo }}
+        {% if campo.help_text %}<small class="ajuda">{{ campo.help_text }}</small>{% endif %}
+        {% for erro in campo.errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+  {# ---------- Formsets: uma tabela com uma linha para cada item ---------- #}
+  {% for conjunto in conjuntos %}
+  {% with fs=conjunto.formset %}
+  <div class="cartao">
+    <div class="cartao-topo"><h3>{{ conjunto.titulo }}</h3></div>
+    {% if conjunto.ajuda %}<p class="ajuda bloco-ajuda">{{ conjunto.ajuda }}</p>{% endif %}
+
+    {# management_form: campos escondidos que dizem ao Django quantas linhas existem #}
+    {{ fs.management_form }}
+    {% for erro in fs.non_form_errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+
+    <div class="rolagem">
+      <table class="tabela tabela-form">
+        <thead>
+          <tr>
+            {% for campo in fs.empty_form.visible_fields %}<th>{{ campo.label }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody id="linhas-{{ fs.prefix }}">
+          {% for linha in fs %}
+          <tr>
+            {% for campo in linha.visible_fields %}
+            <td class="{% if campo.errors %}com-erro{% endif %}">
+              {% if forloop.first %}{% for escondido in linha.hidden_fields %}{{ escondido }}{% endfor %}{% endif %}
+              {{ campo }}
+              {% for erro in campo.errors %}<p class="erro">{{ erro }}</p>{% endfor %}
+              {% if forloop.first %}{% for erro in linha.non_field_errors %}<p class="erro">{{ erro }}</p>{% endfor %}{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# Modelo de linha vazia, usado pelo botão "+ Mais linhas" #}
+    <template id="modelo-{{ fs.prefix }}">
+      <tr>
+        {% for campo in fs.empty_form.visible_fields %}
+        <td>{% if forloop.first %}{% for escondido in fs.empty_form.hidden_fields %}{{ escondido }}{% endfor %}{% endif %}{{ campo }}</td>
+        {% endfor %}
+      </tr>
+    </template>
+    <button type="button" class="link botao-linha" data-prefixo="{{ fs.prefix }}">+ Mais linhas</button>
+  </div>
+  {% endwith %}
+  {% endfor %}
+
+  <div class="botoes-formulario">
+    <button type="submit" class="botao">{{ botao|default:"Salvar" }}</button>
+    <a class="limpar" href="{{ voltar }}">Cancelar</a>
+    {% if remover %}<a class="link link-perigo remover-rodape" href="{{ remover }}">Remover</a>{% endif %}
+  </div>
+</form>
+
+<script>
+  // "+ Mais linhas": copia o modelo de linha vazia e soma 1 no contador
+  // TOTAL_FORMS, que é como o Django sabe quantas linhas foram enviadas.
+  document.querySelectorAll(".botao-linha").forEach(function (botao) {
+    botao.addEventListener("click", function () {
+      var prefixo = botao.dataset.prefixo;
+      var total = document.getElementById("id_" + prefixo + "-TOTAL_FORMS");
+      var numero = parseInt(total.value, 10);
+      var modelo = document.getElementById("modelo-" + prefixo).innerHTML;
+      var corpo = document.getElementById("linhas-" + prefixo);
+      corpo.insertAdjacentHTML("beforeend", modelo.replace(/__prefix__/g, numero));
+      total.value = numero + 1;
+    });
+  });
+</script>
+{% endblock %}

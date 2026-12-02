@@ -1,0 +1,96 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Ficha do funcionário. Cada parte só aparece para quem tem a chave dela. #}
+
+{% block titulo %}{{ f.nome }} | Gestor{% endblock %}
+{% block menu_funcionarios %}ativo{% endblock %}
+
+{% block conteudo %}
+<a class="voltar" href="{% url 'cadastro:funcionarios' %}">← Todos os funcionários</a>
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>{{ f.nome }}</h1>
+    <p class="sub">{{ f.cargo|default:"Cargo não informado" }} ·
+      <span class="selo situacao-{{ f.situacao }}">{{ f.get_situacao_display }}</span></p>
+  </div>
+  <a class="botao botao-secundario" href="{% url 'cadastro:funcionario_editar' f.pk %}">Editar</a>
+</div>
+
+{# ---------- Trabalho (todos que veem funcionários) ---------- #}
+<div class="cartao">
+  <div class="cartao-topo"><h3>Trabalho</h3></div>
+  <dl class="dados">
+    <div><dt>Código na folha</dt><dd>{{ f.codigo_folha|default:"—" }}</dd></div>
+    <div><dt>Contrato</dt><dd>{{ f.get_tipo_contrato_display }}</dd></div>
+    <div><dt>Escala</dt><dd>{{ f.descricao_escala }}</dd></div>
+    <div><dt>Dias de trabalho em {{ nome_mes }}</dt><dd>{% if dias_mes is not None %}{{ dias_mes }} dias{% else %}<span class="pendente">falta informar um dia de plantão</span>{% endif %}</dd></div>
+    {% if plantoes %}<div><dt>Plantões em {{ nome_mes }}</dt><dd>dias {{ plantoes|join:", " }}</dd></div>{% endif %}
+    <div><dt>Turno</dt><dd>{{ f.get_turno_display|default:"—" }}</dd></div>
+    <div><dt>Horário</dt><dd>{% if f.hora_entrada %}{{ f.hora_entrada|time:"H:i" }} às {{ f.hora_saida|time:"H:i"|default:"?" }}{% else %}—{% endif %}</dd></div>
+    <div><dt>Admissão</dt><dd>{{ f.data_admissao|date:"d/m/Y"|default:"—" }}</dd></div>
+    {% if f.data_desligamento %}<div><dt>Desligamento</dt><dd>{{ f.data_desligamento|date:"d/m/Y" }}</dd></div>{% endif %}
+  </dl>
+</div>
+
+{# ---------- Dados pessoais (só RH e Admin) ---------- #}
+{% if ve_cadastro %}
+<div class="cartao">
+  <div class="cartao-topo"><h3>Dados pessoais</h3></div>
+  <dl class="dados">
+    <div><dt>CPF</dt><dd>{{ f.cpf|default:"—" }}</dd></div>
+    <div><dt>Nascimento</dt><dd>{{ f.data_nascimento|date:"d/m/Y"|default:"—" }}</dd></div>
+    <div><dt>Telefone</dt><dd>{{ f.telefone|default:"—" }}</dd></div>
+    <div><dt>E-mail</dt><dd>{{ f.email|default:"—" }}</dd></div>
+    <div><dt>Endereço</dt><dd>{{ f.endereco|default:"—" }}</dd></div>
+    <div><dt>Contato de emergência</dt><dd>{{ f.contato_emergencia|default:"—" }}</dd></div>
+    <div><dt>Login no sistema</dt><dd>{{ f.usuario.username|default:"não usa o sistema" }}</dd></div>
+  </dl>
+  {% if f.observacoes %}<p class="detalhe"><strong>Observações:</strong> {{ f.observacoes|linebreaksbr }}</p>{% endif %}
+</div>
+{% endif %}
+
+{# ---------- Salário e benefícios (RH, Financeiro e Admin) ---------- #}
+{% if ve_salario %}
+<div class="cartao">
+  <div class="cartao-topo"><h3>Salário e benefícios</h3></div>
+  <dl class="dados">
+    <div><dt>Salário</dt><dd><strong>{{ f.salario|moeda }}</strong></dd></div>
+    <div><dt>Ajuda de custo (transporte)</dt><dd>{% if f.ajuda_custo_transporte is not None %}{{ f.ajuda_custo_transporte|moeda }}{% else %}Não recebe{% endif %}</dd></div>
+    <div><dt>VR</dt><dd>{% if f.recebe_vr %}{{ ref.vr_dia|moeda }} por dia{% else %}Não recebe{% endif %}</dd></div>
+    <div><dt>Cesta básica</dt><dd>{% if f.recebe_cesta %}{{ ref.cesta_basica|moeda }}{% else %}Não recebe{% endif %}</dd></div>
+    <div><dt>Bonificação fixa</dt><dd>{{ f.bonificacao_fixa|moeda }}</dd></div>
+    <div><dt>Optante do VT</dt><dd>{% if f.optante_vt %}Sim{% else %}Não{% endif %}</dd></div>
+    <div><dt>Custo base por mês</dt><dd><strong>{{ custo|moeda }}</strong><br><small class="ajuda">sem horas extras e encargos</small></dd></div>
+  </dl>
+</div>
+
+<div class="cartao">
+  <div class="cartao-topo">
+    <h3>Últimos lançamentos</h3>
+    <a class="link" href="{% url 'cadastro:folha_mes' %}">Folha do mês</a>
+  </div>
+  <div class="rolagem">
+    <table class="tabela">
+      <thead><tr><th>Mês</th><th class="num">Dias</th><th class="num">H.E. 50%</th><th class="num">H.E. 100%</th><th class="num">Noturnas</th><th class="num">Faltas</th><th>Observação</th></tr></thead>
+      <tbody>
+        {% for l in lancamentos %}
+        <tr>
+          <td><a href="{% url 'cadastro:folha_mes' %}?mes={{ l.competencia|date:'Y-m' }}">{{ l.competencia|date:"m/Y" }}</a></td>
+          <td class="num">{{ l.dias_trabalhados }}</td>
+          <td class="num">{{ l.he_50|default:"—" }}</td>
+          <td class="num">{{ l.he_100|default:"—" }}</td>
+          <td class="num">{{ l.horas_noturnas|default:"—" }}</td>
+          <td class="num">{{ l.dias_faltas|default:"—" }}</td>
+          <td>{{ l.observacao|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="vazio">Nenhum lançamento ainda.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

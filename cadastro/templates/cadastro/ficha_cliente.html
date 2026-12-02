@@ -1,0 +1,246 @@
+{% extends "cadastro/base.html" %}
+
+{% block titulo %}{{ cliente.nome }} | Gestor{% endblock %}
+{% block menu_clientes %}ativo{% endblock %}
+
+{% block conteudo %}
+{% include "cadastro/_topo_cliente.html" %}
+
+{# ---------- Dados do cliente (vindos do Sigma ou digitados) ---------- #}
+<div class="cartao">
+  <div class="cartao-topo">
+    <h3>Dados do cliente</h3>
+    <a class="link" href="{% url 'cadastro:editar_cliente' cliente.pk %}">Editar dados</a>
+  </div>
+  <dl class="dados">
+    <div><dt>Razão social</dt><dd>{{ cliente.razao_social|default:'<span class="pendente">falta informar</span>' }}</dd></div>
+    <div><dt>CPF/CNPJ</dt><dd>{{ cliente.cpf_cnpj|default:'<span class="pendente">falta informar</span>' }}</dd></div>
+    <div><dt>E-mail</dt><dd>{{ cliente.email|default:'<span class="pendente">falta informar</span>' }}</dd></div>
+    <div><dt>Telefone</dt><dd>{% if cliente.telefone %}{{ cliente.telefone }}{% if cliente.telefone_2 %} · {{ cliente.telefone_2 }}{% endif %}{% else %}<span class="pendente">falta informar</span>{% endif %}</dd></div>
+  </dl>
+</div>
+
+{# ---------- Resumo em números ---------- #}
+<div class="resumo">
+  <div class="numero"><strong>{{ resumo.instalacoes }}</strong><span>instalaç{{ resumo.instalacoes|pluralize:"ão,ões" }}</span></div>
+  {% if not generico %}{# versão genérica: sem os números que só existem em alarme #}
+  <div class="numero"><strong>{{ resumo.zonas }}</strong><span>zona{{ resumo.zonas|pluralize }}</span></div>
+  <div class="numero"><strong>{{ resumo.equipamentos }}</strong><span>equipamento{{ resumo.equipamentos|pluralize }}</span></div>
+  <div class="numero"><strong>{{ resumo.cameras }}</strong><span>câmera{{ resumo.cameras|pluralize }}</span></div>
+  <div class="numero"><strong>{{ resumo.chips }}</strong><span>chip{{ resumo.chips|pluralize }} ativo{{ resumo.chips|pluralize }}</span></div>
+  {% endif %}
+  <div class="numero {% if resumo.a_confirmar %}alerta{% endif %}"><strong>{{ resumo.a_confirmar }}</strong><span>a confirmar</span></div>
+</div>
+
+{# ---------- Manutenções e instalações (ordens de serviço) ---------- #}
+{% if ordens is not None %}
+<div class="cartao">
+  <div class="cartao-topo">
+    <h3>Manutenções e instalações</h3>
+    <a class="botao botao-pequeno" href="{% url 'cadastro:os_nova' %}?cliente={{ cliente.pk }}">+ Abrir OS</a>
+  </div>
+  {% if ordens %}
+  <div class="rolagem">
+    <table class="tabela">
+      <thead><tr><th>OS</th><th>Tipo</th><th>Conta</th><th>Dia</th><th>Técnico</th><th>Situação</th></tr></thead>
+      <tbody>
+        {% for o in ordens %}
+        <tr>
+          <td><a href="{% url 'cadastro:os_ficha' o.pk %}">{{ o.numero }}</a></td>
+          <td>{{ o.get_tipo_display }}</td>
+          <td>{{ o.instalacao.conta_sigma|default:"—" }}</td>
+          <td>{{ o.data_agendada|date:"d/m/Y"|default:"sem dia" }}</td>
+          <td>{{ o.tecnico.nome|default:"a definir" }}</td>
+          <td>{% if o.esta_atrasada %}<span class="selo selo-divergente">Atrasada</span>{% else %}{{ o.get_situacao_display }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vazio">Nenhuma ordem de serviço para este cliente.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ---------- Uma seção para cada instalação ---------- #}
+{% for inst in instalacoes %}
+<section class="instalacao">
+  <div class="instalacao-topo">
+    <div>
+      <h2>Conta {{ inst.conta_sigma|default:"sem número" }}{% if inst.tipo_servico == 'controle_acesso' and not generico %} · Controle de acesso{% endif %}</h2>
+      <p class="sub">{{ inst.endereco|default:"Endereço não informado" }}
+        {% if inst.latitude is not None %} · <a href="{% url 'cadastro:mapa_clientes' %}?conta={{ inst.conta_sigma|urlencode }}">Ver no mapa</a>{% if inst.precisao_local == 'cidade' or inst.precisao_local == 'bairro' %} <small>(local aproximado)</small>{% endif %}{% endif %}
+        {% if perms.cadastro.ver_manutencoes %} · <a href="{% url 'cadastro:os_nova' %}?instalacao={{ inst.pk }}">Abrir OS para esta conta</a>{% endif %}</p>
+      <p class="sub">{% if generico %}Cliente desde{% else %}Início do monitoramento{% endif %}: {% if inst.data_inicio %}{{ inst.data_inicio|date:"d/m/Y" }}{% else %}<span class="pendente">falta informar</span>{% endif %}</p>
+    </div>
+    <div class="acoes">
+      <span class="selo selo-{{ inst.validacao }}">{{ inst.get_validacao_display }}</span>
+      <a class="botao botao-secundario" href="{% url 'cadastro:editar_instalacao' inst.pk %}">Editar instalação</a>
+    </div>
+  </div>
+
+  {% if inst.observacoes %}
+  <p class="aviso-amarelo"><strong>Para conferir:</strong> {{ inst.observacoes|linebreaksbr }}</p>
+  {% endif %}
+
+  {# Central, equipamentos, câmeras e chips: só no sistema de alarme (não na versão genérica) #}
+  {% if not generico %}
+  {# --- Central de alarme, partições e zonas --- #}
+  {% for central in inst.centrais.all %}
+  <div class="cartao">
+    <div class="cartao-topo">
+      <h3>Central de alarme · {{ central.marca_modelo }}</h3>
+      <div class="acoes">
+        <span class="selo selo-{{ central.validacao }}">{{ central.get_validacao_display }}</span>
+        <a class="link" href="{% url 'cadastro:editar_central' central.pk %}">Editar central e zonas</a>
+        <a class="link link-perigo" href="{% url 'cadastro:remover' 'central' central.pk %}">Remover</a>
+      </div>
+    </div>
+
+    <p class="detalhe">
+      <strong>Partições:</strong>
+      {% for p in central.particoes.all %}{{ p.nome }}{% if not forloop.last %}, {% endif %}{% empty %}sem partição{% endfor %}
+    </p>
+
+    <div class="rolagem">
+      <table class="tabela">
+        <thead>
+          <tr><th>Zona</th><th>Nome</th><th>Sensor</th><th>Localização</th><th>Partição</th><th>Validação</th></tr>
+        </thead>
+        <tbody>
+          {% for zona in central.zonas.all %}
+          <tr>
+            <td class="conta">{{ zona.numero }}</td>
+            <td>{{ zona.nome }}</td>
+            <td>{{ zona.get_tipo_sensor_display }}</td>
+            <td>{{ zona.get_localizacao_display }}</td>
+            <td>{{ zona.particao.nome|default:"—" }}</td>
+            <td><span class="selo selo-{{ zona.validacao }}">{{ zona.get_validacao_display }}</span></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="vazio">Nenhuma zona cadastrada.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% empty %}
+  <div class="cartao">
+    <p class="vazio">Nenhuma central de alarme cadastrada.
+      <a class="botao" href="{% url 'cadastro:nova_central' inst.pk %}">+ Adicionar central</a></p>
+  </div>
+  {% endfor %}
+
+  {# --- Equipamentos --- #}
+  <div class="cartao">
+    <div class="cartao-topo">
+      <h3>Equipamentos</h3>
+      <a class="link" href="{% url 'cadastro:novo_equipamento' inst.pk %}">+ Adicionar equipamento</a>
+    </div>
+    <div class="rolagem">
+      <table class="tabela">
+        <thead>
+          <tr><th>Tipo</th><th>Marca / modelo</th><th>Nº de série</th><th>Situação</th><th>Validação</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for eq in inst.equipamentos.all %}
+          <tr>
+            <td>{{ eq.get_tipo_display }}</td>
+            <td>{{ eq.marca_modelo|default:"—" }}</td>
+            <td>{{ eq.serial|default:"—" }}</td>
+            <td>{{ eq.get_situacao_display|default:"—" }}</td>
+            <td><span class="selo selo-{{ eq.validacao }}">{{ eq.get_validacao_display }}</span></td>
+            <td class="acoes-linha">
+              <a class="link" href="{% url 'cadastro:editar_equipamento' eq.pk %}">Editar</a>
+              <a class="link link-perigo" href="{% url 'cadastro:remover' 'equipamento' eq.pk %}">Remover</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="vazio">Nenhum equipamento cadastrado.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {# --- Câmeras e gravadores --- #}
+  <div class="cartao">
+    <div class="cartao-topo">
+      <h3>Câmeras e gravadores</h3>
+      <a class="link" href="{% url 'cadastro:novo_dvr' inst.pk %}">+ Adicionar DVR/NVR</a>
+    </div>
+    {% for dvr in inst.gravadores.all %}
+    <div class="bloco">
+      <div class="cartao-topo">
+        <h4>DVR/NVR · {{ dvr.modelo }}</h4>
+        <div class="acoes">
+          <span class="selo selo-{{ dvr.validacao }}">{{ dvr.get_validacao_display }}</span>
+          <a class="link" href="{% url 'cadastro:editar_dvr' dvr.pk %}">Editar DVR e câmeras</a>
+          <a class="link link-perigo" href="{% url 'cadastro:remover' 'dvr' dvr.pk %}">Remover</a>
+        </div>
+      </div>
+      <dl class="dados">
+        <div><dt>Nº de série</dt><dd>{{ dvr.serial|default:"—" }}</dd></div>
+        <div><dt>IP</dt><dd>{{ dvr.ip|default:"—" }}</dd></div>
+        <div><dt>HD / gravação</dt><dd>{{ dvr.hd_info|default:"—" }}</dd></div>
+        <div><dt>Câmeras</dt><dd>
+          {% for cam in dvr.cameras.all %}{{ cam.nome }}{% if not forloop.last %}, {% endif %}{% empty %}nenhuma cadastrada{% endfor %}
+        </dd></div>
+      </dl>
+    </div>
+    {% empty %}
+    <p class="vazio">Nenhum DVR/NVR cadastrado.</p>
+    {% endfor %}
+  </div>
+
+  {# --- Chips --- #}
+  <div class="cartao">
+    <div class="cartao-topo">
+      <h3>Chips</h3>
+      <a class="link" href="{% url 'cadastro:adicionar_chip' inst.pk %}">+ Adicionar chip</a>
+    </div>
+    <div class="rolagem">
+      <table class="tabela">
+        <thead>
+          <tr><th>Operadora</th><th>Linha</th><th>ICCID</th><th>IP</th><th>IMEI</th><th>Período</th><th>Validação</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for item in inst.historico_chips.all %}
+          <tr class="{% if item.data_fim %}antigo{% endif %}">
+            <td>{{ item.chip.get_operadora_display }}</td>
+            <td class="conta">{{ item.chip.linha|default:"—" }}</td>
+            <td class="conta">{{ item.chip.iccid }}</td>
+            <td class="conta">{{ item.chip.ip|default:"—" }}</td>
+            <td class="conta">{{ item.chip.imei|default:"—" }}</td>
+            <td>
+              {% if item.data_fim %}
+                Retirado em {{ item.data_fim|date:"d/m/Y" }}
+              {% elif item.data_inicio %}
+                Desde {{ item.data_inicio|date:"d/m/Y" }}
+              {% else %}
+                Instalado
+              {% endif %}
+            </td>
+            <td><span class="selo selo-{{ item.validacao }}">{{ item.get_validacao_display }}</span></td>
+            <td class="acoes-linha">
+              <a class="link" href="{% url 'cadastro:editar_chip' item.chip.pk %}">Editar</a>
+              {% if not item.data_fim %}<a class="link link-perigo" href="{% url 'cadastro:retirar_chip' item.pk %}">Retirar</a>{% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="vazio">Nenhum chip ligado a esta instalação.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% empty %}
+<div class="cartao">
+  <p class="vazio">Este cliente ainda não tem instalação.
+    <a href="{% url 'cadastro:nova_instalacao' cliente.pk %}">Cadastrar instalação</a></p>
+</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,150 @@
+{% extends "cadastro/base.html" %}
+{% load gr_extras %}
+
+{# Lista de clientes: contadores no topo (clicáveis), filtros na lateral e a tabela com páginas. #}
+{# Os filtros ficam no endereço (?grupo=...&cidade=...), então o link da lista filtrada pode ser enviado. #}
+
+{% block titulo %}Clientes | Gestor{% endblock %}
+{% block menu_clientes %}ativo{% endblock %}
+
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Clientes</h1>
+    <p class="sub">
+      {{ qtd }} cliente{{ qtd|pluralize }}{% if busca or filtrando %} nesta lista{% endif %}
+      {% if busca %} para “{{ busca }}”{% endif %}
+    </p>
+  </div>
+  <div class="acoes-topo">
+    <a class="botao botao-secundario" href="{% url 'cadastro:mapa_clientes' %}">Ver no mapa</a>
+    <a class="botao" href="{% url 'cadastro:novo_cliente' %}">+ Novo cliente</a>
+  </div>
+</div>
+
+{# ---------- Contadores: clicar filtra ---------- #}
+<nav class="contadores" aria-label="Atalhos de filtro">
+  <a href="?{% if busca %}q={{ busca|urlencode }}{% endif %}" class="contador {% if not filtrando %}ativo{% endif %}">
+    <strong>{{ contadores.total }}</strong><span>todos</span></a>
+  <a href="?validacao=a_confirmar{% if busca %}&q={{ busca|urlencode }}{% endif %}" class="contador amarelo {% if f.validacao == 'a_confirmar' %}ativo{% endif %}">
+    <strong>{{ contadores.a_confirmar }}</strong><span>a confirmar</span></a>
+  <a href="?validacao=confirmado{% if busca %}&q={{ busca|urlencode }}{% endif %}" class="contador verde {% if f.validacao == 'confirmado' %}ativo{% endif %}">
+    <strong>{{ contadores.confirmado }}</strong><span>confirmados</span></a>
+  {% if ve_financeiro %}
+  <a href="?sem_mensalidade=1{% if busca %}&q={{ busca|urlencode }}{% endif %}" class="contador {% if f.sem_mensalidade %}ativo{% endif %}">
+    <strong>{{ contadores.sem_mensalidade }}</strong><span>sem mensalidade</span></a>
+  {% endif %}
+  <a href="?aviso=1{% if busca %}&q={{ busca|urlencode }}{% endif %}" class="contador vermelho {% if f.aviso %}ativo{% endif %}">
+    <strong>{{ contadores.aviso }}</strong><span>com algo para conferir</span></a>
+</nav>
+
+<div class="lista-com-filtros">
+  {# ---------- Filtros (lateral) ---------- #}
+  <form method="get" class="cartao filtros-lateral" aria-label="Filtros">
+    <div class="campo-busca">
+      <label for="f-q">Buscar</label>
+      <input id="f-q" type="search" name="q" value="{{ busca }}" placeholder="Nome, razão social ou conta">
+    </div>
+    <div>
+      <label for="f-cidade">Cidade</label>
+      <select id="f-cidade" name="cidade">
+        <option value="">Todas</option>
+        {% for chave, nome, n in cidades %}
+        <option value="{{ chave }}" {% if f.cidade == chave %}selected{% endif %}>{{ nome }} ({{ n }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="f-grupo">Grupo</label>
+      <select id="f-grupo" name="grupo">
+        <option value="">Todos</option>
+        {% for chave, nome in grupos %}<option value="{{ chave }}" {% if f.grupo == chave %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="f-validacao">Validação</label>
+      <select id="f-validacao" name="validacao">
+        <option value="">Todas</option>
+        {% for chave, nome in validacoes %}<option value="{{ chave }}" {% if f.validacao == chave %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if ve_financeiro %}
+    <div>
+      <label for="f-forma">Forma de pagamento</label>
+      <select id="f-forma" name="forma">
+        <option value="">Todas</option>
+        {% for chave, nome in formas %}<option value="{{ chave }}" {% if f.forma == chave %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+        <option value="nao_informada" {% if f.forma == 'nao_informada' %}selected{% endif %}>Não informada</option>
+      </select>
+    </div>
+    <label class="marcar"><input type="checkbox" name="sem_mensalidade" value="1" {% if f.sem_mensalidade %}checked{% endif %}> Sem mensalidade</label>
+    {% endif %}
+    <label class="marcar"><input type="checkbox" name="aviso" value="1" {% if f.aviso %}checked{% endif %}> Com algo para conferir</label>
+    <div class="filtros-botoes">
+      <button type="submit" class="botao">Filtrar</button>
+      {% if busca or filtrando %}<a class="link" href="{% url 'cadastro:lista_clientes' %}">Limpar</a>{% endif %}
+    </div>
+  </form>
+
+  {# ---------- Tabela ---------- #}
+  <div class="lista-principal">
+    <div class="cartao sem-espaco">
+      <div class="rolagem">
+        <table class="tabela tabela-clientes">
+          <thead>
+            <tr>
+              <th>Conta</th><th>Cliente</th><th>Cidade</th><th>Grupo</th>
+              {% if ve_financeiro %}<th class="num">Mensalidade</th><th>Vence</th>{% endif %}
+              <th>Validação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for l in pagina %}
+              {# data-link: a linha inteira vira clicável (ver o script no fim) #}
+              <tr class="clicavel" data-link="{{ l.c.get_absolute_url }}">
+                <td class="conta">{{ l.contas|join:", "|default:"—" }}</td>
+                <td>
+                  <a href="{{ l.c.get_absolute_url }}">{{ l.c.nome }}</a>
+                  {% if l.aviso %}<span class="marca-aviso" title="Tem algo para conferir nas Observações">!</span>{% endif %}
+                  {% if l.c.razao_social and l.c.razao_social != l.c.nome %}<small class="razao">{{ l.c.razao_social }}</small>{% endif %}
+                </td>
+                <td>{{ l.cidade|default:"—" }}</td>
+                <td>{{ l.c.get_grupo_display }}</td>
+                {% if ve_financeiro %}
+                <td class="num sem-quebra">{% if l.mensalidade is not None %}{{ l.mensalidade|moeda }}{% else %}<span class="pendente">falta</span>{% endif %}</td>
+                <td class="sem-quebra">{% if l.dia %}dia {{ l.dia }}{% else %}—{% endif %}</td>
+                {% endif %}
+                <td><span class="selo selo-{{ l.c.validacao }}">{{ l.c.get_validacao_display }}</span></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7" class="vazio">Nenhum cliente encontrado{% if busca or filtrando %} com esses filtros{% endif %}.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if pagina.paginator.num_pages > 1 %}
+    <nav class="paginas" aria-label="Páginas">
+      {% if pagina.has_previous %}<a class="botao botao-secundario" href="?{{ query }}{% if query %}&{% endif %}pagina={{ pagina.previous_page_number }}">← Anterior</a>{% endif %}
+      <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }} · {{ pagina.start_index }}–{{ pagina.end_index }} de {{ qtd }}</span>
+      {% if pagina.has_next %}<a class="botao botao-secundario" href="?{{ query }}{% if query %}&{% endif %}pagina={{ pagina.next_page_number }}">Próxima →</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  // Clicar em qualquer parte da linha abre a ficha do cliente.
+  document.querySelectorAll("tr[data-link]").forEach(function (linha) {
+    linha.addEventListener("click", function (e) {
+      if (e.target.closest("a")) return;
+      window.location = linha.dataset.link;
+    });
+  });
+  // Trocar um filtro já aplica (quem usa teclado ainda tem o botão Filtrar)
+  document.querySelectorAll(".filtros-lateral select, .filtros-lateral input[type=checkbox]").forEach(function (campo) {
+    campo.addEventListener("change", function () { campo.form.submit(); });
+  });
+</script>
+{% endblock %}
