@@ -47,7 +47,7 @@
         {% for o in ordens %}
         <tr>
           <td><a href="{% url 'cadastro:os_ficha' o.pk %}">{{ o.numero }}</a></td>
-          <td>{{ o.get_tipo_display }}</td>
+          <td>{{ o.tipo.nome }}</td>
           <td>{{ o.instalacao.conta_sigma|default:"—" }}</td>
           <td>{{ o.data_agendada|date:"d/m/Y"|default:"sem dia" }}</td>
           <td>{{ o.tecnico.nome|default:"a definir" }}</td>

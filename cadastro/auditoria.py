@@ -182,7 +182,7 @@ def ligar_sinais():
     for modelo in (m.Cliente, m.Instalacao, m.Central, m.Particao, m.Zona, m.Equipamento,
                    m.DVR, m.Camera, m.Chip, m.ChipInstalacao, m.Servico, m.Pagamento,
                    m.Funcionario, m.ValoresFolha, m.LancamentoFolha, m.ContaPagar, m.Fornecedor, m.ContaFixa, m.Acordo,
-                   m.Compromisso, m.OrdemServico):
+                   m.Compromisso, m.OrdemServico, m.TipoOS):
         uid = f"auditoria_{modelo.__name__}"
         pre_save.connect(_antes_de_salvar, sender=modelo, dispatch_uid=uid + "_pre")
         post_save.connect(_depois_de_salvar, sender=modelo, dispatch_uid=uid + "_post")

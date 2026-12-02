@@ -1050,12 +1050,40 @@ class Compromisso(models.Model):
 #   (ou "Pendente" quando falta peça/cliente, ou "Cancelada")
 # ---------------------------------------------------------------------------
 
-class TipoOS(models.TextChoices):
-    INSTALACAO = "instalacao", "Instalação"
-    MANUTENCAO = "manutencao", "Manutenção (defeito)"
-    PREVENTIVA = "preventiva", "Manutenção preventiva"
-    RETIRADA = "retirada", "Retirada de equipamento"
-    VISITA = "visita", "Visita técnica / orçamento"
+class CorTipoOS(models.TextChoices):
+    # Cada valor é também uma classe do gr.css (.tipo-azul, .tipo-verde...)
+    AZUL = "azul", "Azul"
+    VERDE = "verde", "Verde"
+    LARANJA = "laranja", "Laranja"
+    ROXO = "roxo", "Roxo"
+    CINZA = "cinza", "Cinza"
+
+
+class TipoOS(models.Model):
+    """
+    Os tipos de OS (Instalação, Manutenção, Retirada...). Antes eram uma lista
+    fixa no código; agora são uma tabela, para criar tipos novos pela tela.
+    Tipo que já foi usado não é apagado: é desativado (some das OS novas,
+    mas as OS antigas continuam mostrando o nome dele).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    nome = models.CharField("Nome", max_length=60, unique=True,
+                            error_messages={"unique": "Já existe um tipo com esse nome."})
+    cor = models.CharField("Cor na lista", max_length=10, choices=CorTipoOS.choices, default=CorTipoOS.CINZA,
+                           help_text="Só para achar o tipo mais rápido na lista de OS.")
+    ativo = models.BooleanField("Ativo", default=True,
+                                help_text="Desmarque para não aparecer mais nas OS novas. As antigas continuam com ele.")
+    criado_em = models.DateTimeField("Criado em", auto_now_add=True)
+    atualizado_em = models.DateTimeField("Atualizado em", auto_now=True)
+
+    class Meta:
+        verbose_name = "tipo de OS"
+        verbose_name_plural = "tipos de OS"
+        ordering = ["nome"]
+
+    def __str__(self):
+        return self.nome
 
 
 class SituacaoOS(models.TextChoices):
@@ -1082,7 +1110,8 @@ class OrdemServico(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # Número que a equipe fala ("OS 15"). Gerado sozinho no save().
     numero = models.PositiveIntegerField("Número", unique=True, editable=False)
-    tipo = models.CharField("Tipo", max_length=12, choices=TipoOS.choices, default=TipoOS.MANUTENCAO)
+    # PROTECT: não deixa apagar um tipo que alguma OS usa (o certo é desativar)
+    tipo = models.ForeignKey(TipoOS, on_delete=models.PROTECT, related_name="ordens", verbose_name="Tipo")
     situacao = models.CharField("Situação", max_length=12, choices=SituacaoOS.choices, default=SituacaoOS.ABERTA)
     prioridade = models.CharField("Prioridade", max_length=10, choices=PrioridadeOS.choices,
                                   default=PrioridadeOS.NORMAL)
@@ -1101,7 +1130,7 @@ class OrdemServico(models.Model):
     repetir_meses = models.PositiveSmallIntegerField(
         "Repetir a cada (meses)", null=True, blank=True,
         validators=[MinValueValidator(1), MaxValueValidator(24)],
-        help_text="Só para preventiva: ao concluir, o site já abre a próxima.",
+        help_text="Ao concluir, o site já abre a próxima. Ex.: preventiva a cada 6 meses.",
     )
     anterior = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True,
                                  related_name="seguintes", verbose_name="Gerada a partir da OS")
@@ -1116,7 +1145,7 @@ class OrdemServico(models.Model):
         ordering = ["-numero"]
 
     def __str__(self):
-        return f"OS {self.numero} · {self.get_tipo_display()} · {self.cliente}"
+        return f"OS {self.numero} · {self.tipo} · {self.cliente}"
 
     def get_absolute_url(self):
         return reverse("cadastro:os_ficha", args=[self.pk])

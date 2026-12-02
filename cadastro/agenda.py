@@ -73,7 +73,7 @@ def itens_entre(inicio, fim, hoje, ver_os=True, setor="", usuario=None):
     if ver_os and setor in ("", SetorAgenda.TECNICO):
         ordens = (OrdemServico.objects.filter(data_agendada__range=(inicio, fim))
                   .exclude(situacao=SituacaoOS.CANCELADA)
-                  .select_related("cliente", "instalacao", "tecnico"))
+                  .select_related("cliente", "instalacao", "tecnico", "tipo"))
         if usuario is not None:
             ordens = ordens.filter(tecnico__usuario=usuario)
         for o in ordens:
@@ -86,7 +86,7 @@ def itens_entre(inicio, fim, hoje, ver_os=True, setor="", usuario=None):
                 "hora_fim": "",
                 "texto": f"OS {o.numero} · {o.cliente.nome}",
                 "detalhe": " · ".join(filter(None, [
-                    o.get_tipo_display(), f"conta {conta}" if conta else "",
+                    o.tipo.nome, f"conta {conta}" if conta else "",
                     o.tecnico.nome.split()[0] if o.tecnico_id else "sem técnico",
                 ])),
                 "feito": o.situacao == SituacaoOS.CONCLUIDA,

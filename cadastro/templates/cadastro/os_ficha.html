@@ -13,7 +13,7 @@
 
 <div class="cabecalho-pagina">
   <div>
-    <h1>OS {{ os.numero }} · {{ os.get_tipo_display }}</h1>
+    <h1>OS {{ os.numero }} · {{ os.tipo.nome }}</h1>
     <p class="sub">
       {% if atrasada %}<span class="selo selo-divergente">Atrasada</span>
       {% elif os.situacao == "concluida" %}<span class="selo selo-confirmado">Concluída</span>
@@ -102,7 +102,7 @@
       <div class="cartao-topo"><h3>Outras OS deste cliente</h3></div>
       <ul class="lista-simples">
         {% for o in outras %}
-        <li><a href="{% url 'cadastro:os_ficha' o.pk %}">OS {{ o.numero }}</a> · {{ o.get_tipo_display }}
+        <li><a href="{% url 'cadastro:os_ficha' o.pk %}">OS {{ o.numero }}</a> · {{ o.tipo.nome }}
           <small>{{ o.get_situacao_display }}{% if o.data_agendada %} · {{ o.data_agendada|date:"d/m/Y" }}{% endif %}</small></li>
         {% endfor %}
       </ul>

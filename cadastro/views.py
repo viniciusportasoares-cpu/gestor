@@ -507,7 +507,7 @@ def ficha_cliente(request, pk):
     ordens = None
     if request.user.has_perm("cadastro.ver_manutencoes"):
         hoje = timezone.localdate()
-        ordens = list(cliente.ordens_servico.select_related("instalacao", "tecnico")[:8])
+        ordens = list(cliente.ordens_servico.select_related("instalacao", "tecnico", "tipo")[:8])
         for o in ordens:
             o.esta_atrasada = o.atrasada(hoje)
 

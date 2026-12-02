@@ -607,7 +607,7 @@ LancamentoFormSet = modelformset_factory(
 
 from django.contrib.auth.models import User  # noqa: E402
 
-from .models import Compromisso, Funcionario, OrdemServico, SituacaoFuncionario, SituacaoOS  # noqa: E402
+from .models import Compromisso, Funcionario, OrdemServico, SituacaoFuncionario, SituacaoOS, TipoOS  # noqa: E402
 
 
 class EscolhaInstalacao(forms.ModelChoiceField):
@@ -663,6 +663,15 @@ class OrdemServicoForm(forms.ModelForm):
         self.fields["cliente"].required = False
         self.fields["cliente"].empty_label = "— vem da conta escolhida —"
         self.fields["cliente"].help_text = "Só precisa escolher se a conta ficou vazia."
+        # Versão genérica (demonstração): exemplo sem termos de alarme
+        if getattr(settings, "SISTEMA_GENERICO", False):
+            self.fields["motivo"].help_text = "Ex.: Equipamento parando de funcionar; instalar 4 pontos novos."
+        # Tipo: só os ativos. Se esta OS já tem um tipo que foi desativado, ele continua na lista
+        tipos = TipoOS.objects.filter(ativo=True)
+        if self.instance.tipo_id:
+            tipos = tipos | TipoOS.objects.filter(pk=self.instance.tipo_id)
+        self.fields["tipo"].queryset = tipos.distinct()
+        self.fields["tipo"].empty_label = "— escolha o tipo —"
         # Técnico: funcionários que não foram desligados (o atual continua na lista)
         tecnicos = Funcionario.objects.exclude(situacao=SituacaoFuncionario.DESLIGADO)
         if self.instance.tecnico_id:
@@ -688,9 +697,15 @@ class OrdemServicoForm(forms.ModelForm):
         # Marcou o dia e ainda estava "aguardando data": passa para agendada sozinho
         if dados.get("data_agendada") and dados.get("situacao") == SituacaoOS.ABERTA:
             dados["situacao"] = SituacaoOS.AGENDADA
-        if dados.get("repetir_meses") and dados.get("tipo") != "preventiva":
-            self.add_error("repetir_meses", "Só a manutenção preventiva se repete.")
         return dados
+
+
+class TipoOSForm(forms.ModelForm):
+    """Cadastrar ou editar um tipo de OS (nome, cor e se está ativo)."""
+
+    class Meta:
+        model = TipoOS
+        fields = ["nome", "cor", "ativo"]
 
 
 class ConcluirOSForm(forms.Form):

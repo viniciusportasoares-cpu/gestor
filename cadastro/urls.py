@@ -74,6 +74,9 @@ urlpatterns = [
     path("manutencoes/<uuid:pk>/editar/", views_agenda.os_editar, name="os_editar"),
     path("manutencoes/<uuid:pk>/concluir/", views_agenda.os_concluir, name="os_concluir"),
     path("manutencoes/<uuid:pk>/remover/", views_agenda.os_remover, name="os_remover"),
+    path("manutencoes/tipos/", views_agenda.tipos_os, name="tipos_os"),
+    path("manutencoes/tipos/novo/", views_agenda.tipo_os_novo, name="tipo_os_novo"),
+    path("manutencoes/tipos/<uuid:pk>/editar/", views_agenda.tipo_os_editar, name="tipo_os_editar"),
 
     # Equipe (só administradores)
     path("equipe/", views.equipe, name="equipe"),

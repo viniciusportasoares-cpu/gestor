@@ -11,6 +11,7 @@ Telas:
   /manutencoes/<id>/                ficha da OS, com o histórico de mudanças
   /manutencoes/<id>/editar/         marcar dia, técnico, mudar situação
   /manutencoes/<id>/concluir/       concluir: pede o dia e o que foi feito
+  /manutencoes/tipos/               tipos de OS (cadastrar, renomear, desativar)
 
 Chaves (perfis.py):
   ver_agenda       Comercial, Financeiro, Técnico e Admin
@@ -23,7 +24,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -31,7 +32,7 @@ from django.views.decorators.http import require_POST
 
 from . import agenda as ag
 from . import financeiro, perfis
-from .forms import CompromissoForm, ConcluirOSForm, OrdemServicoForm
+from .forms import CompromissoForm, ConcluirOSForm, OrdemServicoForm, TipoOSForm
 from .models import (
     SITUACOES_ABERTAS,
     Cliente,
@@ -223,9 +224,9 @@ def manutencoes(request):
     busca = request.GET.get("q", "").strip()
     so_meus = request.GET.get("meus") == "1"
 
-    qs = OrdemServico.objects.select_related("cliente", "instalacao", "tecnico")
-    if tipo in TipoOS.values:
-        qs = qs.filter(tipo=tipo)
+    qs = OrdemServico.objects.select_related("cliente", "instalacao", "tecnico", "tipo")
+    if _uuid(tipo):
+        qs = qs.filter(tipo_id=tipo)
     if tecnico == "nenhum":
         qs = qs.filter(tecnico__isnull=True)
     elif _uuid(tecnico):
@@ -252,13 +253,12 @@ def manutencoes(request):
         o.esta_atrasada = o.atrasada(hoje)
     pagina = Paginator(lista, 50).get_page(request.GET.get("pagina"))
 
-    # Por tipo (só as em aberto), para o resumo ao lado
-    por_tipo = []
-    abertas = OrdemServico.objects.filter(situacao__in=SITUACOES_ABERTAS)
-    for chave, nome in TipoOS.choices:
-        n = abertas.filter(tipo=chave).count()
-        if n:
-            por_tipo.append({"chave": chave, "nome": nome, "qtd": n})
+    # Por tipo (só as em aberto), para o resumo ao lado.
+    # Count(..., filter=...) conta no próprio banco, numa consulta só.
+    por_tipo = (TipoOS.objects
+                .annotate(qtd=Count("ordens", filter=Q(ordens__situacao__in=SITUACOES_ABERTAS)))
+                .filter(qtd__gt=0)
+                .order_by("nome"))  # contando, o Django esquece a ordem padrão: precisa pedir de novo
 
     filtros = request.GET.copy()
     filtros.pop("pagina", None)
@@ -267,7 +267,8 @@ def manutencoes(request):
         "pagina": pagina,
         "visoes": [(c, n, contagem[c]) for c, n in VISOES],
         "visao": visao,
-        "tipos": TipoOS.choices,
+        # Todos, inclusive os desativados: dá para procurar OS antigas deles
+        "tipos": TipoOS.objects.all(),
         "tipo": tipo,
         # Na lista de técnicos: quem já teve OS ou tem "técnico" no cargo
         "tecnicos": Funcionario.objects.filter(
@@ -303,7 +304,7 @@ def os_nova(request):
             unica = list(cliente.instalacoes.all()[:2])
             if len(unica) == 1:
                 inicial["instalacao"] = unica[0].pk
-    if request.GET.get("tipo") in TipoOS.values:
+    if _uuid(request.GET.get("tipo")):
         inicial["tipo"] = request.GET["tipo"]
     if request.GET.get("data"):
         inicial["data_agendada"] = request.GET["data"]
@@ -323,13 +324,14 @@ def os_nova(request):
 @permission_required(PERM_OS, raise_exception=True)
 def os_ficha(request, pk):
     os = get_object_or_404(
-        OrdemServico.objects.select_related("cliente", "instalacao", "tecnico", "aberta_por", "anterior"), pk=pk,
+        OrdemServico.objects.select_related("cliente", "instalacao", "tecnico", "tipo", "aberta_por", "anterior"),
+        pk=pk,
     )
     hoje = timezone.localdate()
     # Histórico desta OS: quem mudou o quê (vem da tabela Historico)
     historico = Historico.objects.filter(objeto_id=str(os.pk)).order_by("-data")[:30]
     outras = (OrdemServico.objects.filter(cliente=os.cliente).exclude(pk=os.pk)
-              .select_related("instalacao")[:8])
+              .select_related("instalacao", "tipo")[:8])
     return render(request, "cadastro/os_ficha.html", {
         "os": os,
         "atrasada": os.atrasada(hoje),
@@ -369,22 +371,23 @@ def os_concluir(request, pk):
             os.solucao = form.cleaned_data["solucao"]
             os.save()
             texto = f"OS {os.numero} concluída."
-            # Preventiva que se repete: já deixa a próxima marcada
-            if os.tipo == TipoOS.PREVENTIVA and os.repetir_meses and not os.seguintes.exists():
+            # OS que se repete (ex.: preventiva): já deixa a próxima marcada, do mesmo tipo.
+            # Vale para qualquer tipo com "Repetir a cada (meses)" preenchido.
+            if os.repetir_meses and not os.seguintes.exists():
                 proxima = OrdemServico.objects.create(
-                    tipo=TipoOS.PREVENTIVA,
+                    tipo=os.tipo,
                     situacao=SituacaoOS.AGENDADA,
                     prioridade=PrioridadeOS.NORMAL,
                     cliente=os.cliente,
                     instalacao=os.instalacao,
-                    motivo=f"Preventiva periódica (a cada {os.repetir_meses} meses). Anterior: OS {os.numero}.",
+                    motivo=f"{os.tipo}: repete a cada {os.repetir_meses} meses. Anterior: OS {os.numero}.",
                     data_agendada=ag.somar_meses(os.data_conclusao, os.repetir_meses),
                     tecnico=os.tecnico,
                     repetir_meses=os.repetir_meses,
                     anterior=os,
                     aberta_por=request.user,
                 )
-                texto += f" A próxima preventiva já ficou marcada: OS {proxima.numero}, {proxima.data_agendada:%d/%m/%Y}."
+                texto += f" A próxima já ficou marcada: OS {proxima.numero}, {proxima.data_agendada:%d/%m/%Y}."
         messages.success(request, texto)
         return redirect(_voltar_os(os))
     return _pagina(request, titulo=f"Concluir OS {os.numero} · {os.cliente}", voltar=_voltar_os(os),
@@ -408,3 +411,42 @@ def os_remover(request, pk):
         "titulo": "Apagar esta ordem de serviço?", "objeto": os, "junto": [], "voltar": _voltar_os(os),
         "menu": "manutencoes",
     })
+
+
+# ---------------------------------------------------------------------------
+# TIPOS DE OS (lista cadastrável)
+# Não existe "apagar": tipo que não serve mais é desativado. Assim as OS
+# antigas continuam mostrando o tipo delas.
+# ---------------------------------------------------------------------------
+
+@login_required
+@permission_required(PERM_OS, raise_exception=True)
+def tipos_os(request):
+    # Quantas OS cada tipo já tem (todas, não só as em aberto)
+    tipos = TipoOS.objects.annotate(qtd=Count("ordens")).order_by("-ativo", "nome")
+    return render(request, "cadastro/tipos_os.html", {"tipos": tipos})
+
+
+@login_required
+@permission_required(PERM_OS, raise_exception=True)
+def tipo_os_novo(request):
+    form = TipoOSForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        tipo = form.save()
+        messages.success(request, f"Tipo cadastrado: {tipo}.")
+        return redirect("cadastro:tipos_os")
+    return _pagina(request, titulo="Novo tipo de OS", voltar=reverse("cadastro:tipos_os"),
+                   secoes=[("Tipo de OS", form)], botao="Cadastrar", menu="manutencoes")
+
+
+@login_required
+@permission_required(PERM_OS, raise_exception=True)
+def tipo_os_editar(request, pk):
+    tipo = get_object_or_404(TipoOS, pk=pk)
+    form = TipoOSForm(request.POST or None, instance=tipo)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"Tipo atualizado: {tipo}.")
+        return redirect("cadastro:tipos_os")
+    return _pagina(request, titulo=f"Tipo de OS · {tipo}", voltar=reverse("cadastro:tipos_os"),
+                   secoes=[("Tipo de OS", form)], menu="manutencoes")

@@ -9,6 +9,7 @@ __pycache__/
 # Banco de dados local: cada um gera o seu com "criar_demo"
 db.sqlite3
 db.sqlite3-journal
+*.sqlite3
 
 # Arquivos gerados ao publicar
 staticfiles/

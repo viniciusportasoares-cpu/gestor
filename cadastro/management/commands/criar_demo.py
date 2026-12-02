@@ -51,11 +51,22 @@ from cadastro.models import (
     Pagamento,
     Particao,
     Servico,
+    TipoOS,
     ValoresFolha,
     Zona,
 )
 
 D = Decimal
+
+# Tipos de OS usados nas OS de exemplo: chave curta -> (nome, cor na lista).
+# Os mesmos nomes que a migração 0003 cria.
+TIPOS_DEMO = {
+    "instalacao": ("Instalação", "azul"),
+    "manutencao": ("Manutenção (defeito)", "laranja"),
+    "preventiva": ("Manutenção preventiva", "verde"),
+    "retirada": ("Retirada de equipamento", "roxo"),
+    "visita": ("Visita técnica / orçamento", "cinza"),
+}
 
 ACESSOS = [
     # usuário, senha, nome, perfil
@@ -367,11 +378,17 @@ class Command(BaseCommand):
         com = usuarios["comercial"]
         inst = instalacoes
 
+        # Os tipos de OS já vêm da migração 0003. get_or_create: se alguém
+        # renomeou ou apagou um deles na demonstração, ele é criado de novo.
+        tipos = {}
+        for chave, (nome, cor) in TIPOS_DEMO.items():
+            tipos[chave], _ = TipoOS.objects.get_or_create(nome=nome, defaults={"cor": cor})
+
         def os_(tipo, situacao, i, motivo, dias=None, hora=None, tecnico=None, prioridade="normal",
                 solucao="", repetir=None, conta=True):
             data = hoje + timedelta(days=dias) if dias is not None else None
             return OrdemServico.objects.create(
-                tipo=tipo, situacao=situacao, prioridade=prioridade,
+                tipo=tipos[tipo], situacao=situacao, prioridade=prioridade,
                 cliente=inst[i].cliente, instalacao=inst[i] if conta else None,
                 motivo=motivo, data_agendada=data, hora_agendada=hora, tecnico=tecnico,
                 solucao=solucao, data_conclusao=data if situacao == "concluida" else None,
