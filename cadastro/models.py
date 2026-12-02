@@ -1046,8 +1046,9 @@ class Compromisso(models.Model):
 # ORDENS DE SERVIÇO: instalações, manutenções e visitas técnicas
 #
 # Cada pedido vira uma "OS" com número. Ela passa por estas situações:
-#   Aguardando data -> Agendada -> Em andamento -> Concluída
-#   (ou "Pendente" quando falta peça/cliente, ou "Cancelada")
+#   Agendada -> Em andamento -> Concluída
+#   Pendente: ainda sem dia marcado, ou precisa ser remarcada (passou do dia,
+#             faltou peça, cliente ausente...). Cancelada: não vai mais ser feita.
 # ---------------------------------------------------------------------------
 
 class CorTipoOS(models.TextChoices):
@@ -1087,16 +1088,17 @@ class TipoOS(models.Model):
 
 
 class SituacaoOS(models.TextChoices):
-    ABERTA = "aberta", "Aguardando data"
+    # As 5 situações da especificação. ("Aguardando data" deixou de existir:
+    # OS sem dia marcado é Pendente. Migração de dados no passo 3.)
     AGENDADA = "agendada", "Agendada"
     EM_ANDAMENTO = "andamento", "Em andamento"
-    PENDENTE = "pendente", "Pendente (peça ou cliente)"
     CONCLUIDA = "concluida", "Concluída"
+    PENDENTE = "pendente", "Pendente"
     CANCELADA = "cancelada", "Cancelada"
 
 
 # Situações em que a OS ainda precisa de alguém
-SITUACOES_ABERTAS = [SituacaoOS.ABERTA, SituacaoOS.AGENDADA, SituacaoOS.EM_ANDAMENTO, SituacaoOS.PENDENTE]
+SITUACOES_ABERTAS = [SituacaoOS.AGENDADA, SituacaoOS.EM_ANDAMENTO, SituacaoOS.PENDENTE]
 
 
 class PrioridadeOS(models.TextChoices):
@@ -1112,15 +1114,16 @@ class OrdemServico(models.Model):
     numero = models.PositiveIntegerField("Número", unique=True, editable=False)
     # PROTECT: não deixa apagar um tipo que alguma OS usa (o certo é desativar)
     tipo = models.ForeignKey(TipoOS, on_delete=models.PROTECT, related_name="ordens", verbose_name="Tipo")
-    situacao = models.CharField("Situação", max_length=12, choices=SituacaoOS.choices, default=SituacaoOS.ABERTA)
+    situacao = models.CharField("Situação", max_length=12, choices=SituacaoOS.choices, default=SituacaoOS.AGENDADA)
     prioridade = models.CharField("Prioridade", max_length=10, choices=PrioridadeOS.choices,
                                   default=PrioridadeOS.NORMAL)
     cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name="ordens_servico",
                                 verbose_name="Cliente")
     instalacao = models.ForeignKey(Instalacao, on_delete=models.PROTECT, null=True, blank=True,
                                    related_name="ordens_servico", verbose_name="Conta")
-    motivo = models.TextField("O que precisa ser feito",
-                              help_text="Ex.: Sensor da cozinha disparando à noite; instalar 4 câmeras.")
+    problema_relatado = models.TextField(
+        "Problema relatado", help_text="Ex.: Sensor da cozinha disparando à noite; instalar 4 câmeras.",
+    )
     data_agendada = models.DateField("Dia marcado", null=True, blank=True)
     hora_agendada = models.TimeField("Hora", null=True, blank=True)
     # Quem vai fazer o serviço: o LOGIN da pessoa (perfil Técnico), não a ficha do RH.
@@ -1130,8 +1133,17 @@ class OrdemServico(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="os_como_tecnico", verbose_name="Técnico",
     )
-    solucao = models.TextField("O que foi feito", blank=True)
+    # Aviso para o Financeiro: este serviço deve ser cobrado. SEM valor:
+    # quem decide se cobra e quanto é o Financeiro (passo 6).
+    prevista_cobranca = models.BooleanField(
+        "Prevista cobrança", default=False,
+        help_text="Marque se este serviço deve ser cobrado do cliente. O valor quem decide é o Financeiro.",
+    )
+    servico_realizado = models.TextField("Serviço realizado", blank=True)
     data_conclusao = models.DateField("Concluída em", null=True, blank=True)
+    # Horários reais do atendimento. Vazio = não registrado (nunca inventar).
+    inicio = models.DateTimeField("Início do atendimento", null=True, blank=True)
+    fim = models.DateTimeField("Fim do atendimento", null=True, blank=True)
     repetir_meses = models.PositiveSmallIntegerField(
         "Repetir a cada (meses)", null=True, blank=True,
         validators=[MinValueValidator(1), MaxValueValidator(24)],
@@ -1139,8 +1151,8 @@ class OrdemServico(models.Model):
     )
     anterior = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True,
                                  related_name="seguintes", verbose_name="Gerada a partir da OS")
-    aberta_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
-                                   blank=True, related_name="+", verbose_name="Aberta por")
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                   blank=True, related_name="+", verbose_name="Criado por")
     criado_em = models.DateTimeField("Aberta em", auto_now_add=True)
     atualizado_em = models.DateTimeField("Atualizado em", auto_now=True)
 

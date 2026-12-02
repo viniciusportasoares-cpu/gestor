@@ -18,7 +18,7 @@ Chaves (perfis.py):
   ver_manutencoes  Comercial, Financeiro, Técnico e Admin
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -260,7 +260,7 @@ def manutencoes(request):
     if so_meus:
         qs = qs.filter(ag.filtro_meus(request.user))
     if busca:
-        filtro = Q(cliente__nome__icontains=busca) | Q(instalacao__conta_sigma__icontains=busca) | Q(motivo__icontains=busca)
+        filtro = Q(cliente__nome__icontains=busca) | Q(instalacao__conta_sigma__icontains=busca) | Q(problema_relatado__icontains=busca)
         if busca.isdigit():
             filtro |= Q(numero=int(busca))
         qs = qs.filter(filtro)
@@ -339,7 +339,7 @@ def os_nova(request):
     form = OrdemServicoForm(request.POST or None, initial=inicial)
     if request.method == "POST" and form.is_valid():
         os = form.save(commit=False)
-        os.aberta_por = request.user
+        os.criado_por = request.user
         os.save()
         messages.success(request, f"OS {os.numero} aberta para {os.cliente}.")
         return redirect(_voltar_os(os))
@@ -351,7 +351,7 @@ def os_nova(request):
 @permission_required(PERM_OS, raise_exception=True)
 def os_ficha(request, pk):
     os = get_object_or_404(
-        OrdemServico.objects.select_related("cliente", "instalacao", "tecnico_responsavel", "tipo", "aberta_por",
+        OrdemServico.objects.select_related("cliente", "instalacao", "tecnico_responsavel", "tipo", "criado_por",
                                             "anterior"),
         pk=pk,
     )
@@ -384,19 +384,33 @@ def os_editar(request, pk):
                    remover=reverse("cadastro:os_remover", args=[os.pk]) if request.user.is_superuser else None)
 
 
+def _juntar(dia, hora):
+    """Dia + hora -> data e hora no fuso de São Paulo. Sem hora: None (não registrado)."""
+    if not hora:
+        return None
+    return timezone.make_aware(datetime.combine(dia, hora))
+
+
 @login_required
 @permission_required(PERM_OS, raise_exception=True)
 def os_concluir(request, pk):
     os = get_object_or_404(OrdemServico.objects.select_related("cliente"), pk=pk)
+    # Se a OS já tem horários anotados, eles aparecem preenchidos
     form = ConcluirOSForm(request.POST or None, initial={
         "data_conclusao": os.data_conclusao or timezone.localdate(),
-        "solucao": os.solucao,
+        "hora_inicio": timezone.localtime(os.inicio).time() if os.inicio else None,
+        "hora_fim": timezone.localtime(os.fim).time() if os.fim else None,
+        "servico_realizado": os.servico_realizado,
     })
     if request.method == "POST" and form.is_valid():
+        dados = form.cleaned_data
         with transaction.atomic():
             os.situacao = SituacaoOS.CONCLUIDA
-            os.data_conclusao = form.cleaned_data["data_conclusao"]
-            os.solucao = form.cleaned_data["solucao"]
+            os.data_conclusao = dados["data_conclusao"]
+            os.servico_realizado = dados["servico_realizado"]
+            # Dia da conclusão + hora digitada = início e fim reais. Hora vazia = não registrado.
+            os.inicio = _juntar(dados["data_conclusao"], dados["hora_inicio"])
+            os.fim = _juntar(dados["data_conclusao"], dados["hora_fim"])
             os.save()
             texto = f"OS {os.numero} concluída."
             # OS que se repete (ex.: preventiva): já deixa a próxima marcada, do mesmo tipo.
@@ -408,12 +422,13 @@ def os_concluir(request, pk):
                     prioridade=PrioridadeOS.NORMAL,
                     cliente=os.cliente,
                     instalacao=os.instalacao,
-                    motivo=f"{os.tipo}: repete a cada {os.repetir_meses} meses. Anterior: OS {os.numero}.",
+                    problema_relatado=f"{os.tipo}: repete a cada {os.repetir_meses} meses. Anterior: OS {os.numero}.",
                     data_agendada=ag.somar_meses(os.data_conclusao, os.repetir_meses),
                     tecnico_responsavel=os.tecnico_responsavel,
+                    prevista_cobranca=os.prevista_cobranca,
                     repetir_meses=os.repetir_meses,
                     anterior=os,
-                    aberta_por=request.user,
+                    criado_por=request.user,
                 )
                 texto += f" A próxima já ficou marcada: OS {proxima.numero}, {proxima.data_agendada:%d/%m/%Y}."
         messages.success(request, texto)

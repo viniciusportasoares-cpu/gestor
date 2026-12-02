@@ -94,7 +94,7 @@
               <div class="os-tipo">
                 <span class="tipo-os tipo-{{ o.tipo.cor }}">{{ o.tipo.nome }}</span>
                 {% if o.prioridade == "urgente" or o.prioridade == "alta" %}<span class="prioridade-{{ o.prioridade }}">{{ o.get_prioridade_display }}</span>{% endif %}
-                <span class="os-motivo">{{ o.motivo|truncatechars:90 }}</span>
+                <span class="os-motivo">{{ o.problema_relatado|truncatechars:90 }}</span>
               </div>
             </td>
             <td>{% if o.tecnico_responsavel %}{{ o.nome_tecnico }}{% else %}<span class="pendente">a definir</span>{% endif %}</td>
@@ -104,8 +104,7 @@
               {% elif o.situacao == "cancelada" %}<span class="selo selo-aberto">Cancelada</span>
               {% elif o.situacao == "pendente" %}<span class="selo selo-a_confirmar">Pendente</span>
               {% elif o.situacao == "andamento" %}<span class="selo selo-admin">Em andamento</span>
-              {% elif o.situacao == "agendada" %}<span class="selo selo-perfil">Agendada</span>
-              {% else %}<span class="selo selo-a_confirmar">Aguardando data</span>{% endif %}
+              {% else %}<span class="selo selo-perfil">Agendada</span>{% endif %}
             </td>
             <td class="acoes-linha">
               {% if o.aberta %}<a class="botao botao-pequeno" href="{% url 'cadastro:os_concluir' o.pk %}">Concluir</a>{% endif %}

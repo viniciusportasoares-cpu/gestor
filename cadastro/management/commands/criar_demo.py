@@ -20,7 +20,7 @@ Acessos criados (usuário / senha):
 """
 
 import random
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -161,7 +161,9 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------
     def _zerar(self):
         """Apaga na ordem certa (quem depende de quem), para o PROTECT não travar."""
-        for modelo in (OrdemServico, Compromisso, Pagamento, Servico, ChipInstalacao, Chip, Camera, DVR,
+        # TipoOS logo depois das OS: os tipos criados por visitantes também somem
+        # (os 5 originais são criados de novo em _ordens)
+        for modelo in (OrdemServico, TipoOS, Compromisso, Pagamento, Servico, ChipInstalacao, Chip, Camera, DVR,
                        Equipamento, Zona, Particao, Central, Instalacao, Cliente, ContaPagar, Acordo,
                        ContaFixa, Fornecedor, LancamentoFolha, Funcionario):
             modelo.objects.all().delete()
@@ -383,27 +385,34 @@ class Command(BaseCommand):
         for chave, (nome, cor) in TIPOS_DEMO.items():
             tipos[chave], _ = TipoOS.objects.get_or_create(nome=nome, defaults={"cor": cor})
 
-        def os_(tipo, situacao, i, motivo, dias=None, hora=None, tecnico=None, prioridade="normal",
-                solucao="", repetir=None, conta=True):
+        def os_(tipo, situacao, i, problema, dias=None, hora=None, tecnico=None, prioridade="normal",
+                servico="", repetir=None, conta=True, cobrar=False, horas=None):
+            """horas: (início, fim) do atendimento, só nas concluídas. None = não registrado."""
             data = hoje + timedelta(days=dias) if dias is not None else None
+            inicio = fim = None
+            if horas and data:
+                inicio, fim = (timezone.make_aware(datetime.combine(data, h)) for h in horas)
             return OrdemServico.objects.create(
                 tipo=tipos[tipo], situacao=situacao, prioridade=prioridade,
                 cliente=inst[i].cliente, instalacao=inst[i] if conta else None,
-                motivo=motivo, data_agendada=data, hora_agendada=hora, tecnico_responsavel=tecnico,
-                solucao=solucao, data_conclusao=data if situacao == "concluida" else None,
-                repetir_meses=repetir, aberta_por=com,
+                problema_relatado=problema, data_agendada=data, hora_agendada=hora, tecnico_responsavel=tecnico,
+                servico_realizado=servico, data_conclusao=data if situacao == "concluida" else None,
+                inicio=inicio, fim=fim, prevista_cobranca=cobrar,
+                repetir_meses=repetir, criado_por=com,
             )
 
-        # Já feitas
+        # Já feitas (a primeira fica sem horário registrado, para mostrar o "não registrado")
         anterior = os_("preventiva", "concluida", 3, "Revisão semestral prevista no contrato.",
-                       -150, time(13), diego, solucao="Revisão feita, uma peça desgastada trocada e tudo testado.",
+                       -150, time(13), diego, servico="Revisão feita, uma peça desgastada trocada e tudo testado.",
                        repetir=6)
         os_("instalacao", "concluida", 14, "Instalação inicial do serviço contratado.", -40, time(8, 30), marcos,
-            solucao="Instalação concluída e explicada ao cliente.")
+            servico="Instalação concluída e explicada ao cliente.", horas=(time(8, 40), time(12, 15)))
         os_("manutencao", "concluida", 0, "Equipamento do salão parando de funcionar à noite.", -12, time(9), marcos,
-            prioridade="alta", solucao="Mau contato no cabo. Refeita a ligação e testado.")
+            prioridade="alta", servico="Mau contato no cabo. Refeita a ligação e testado.",
+            cobrar=True, horas=(time(9, 10), time(10, 5)))
         # Atrasada (o dia passou e não foi concluída)
-        os_("manutencao", "agendada", 5, "Painel do equipamento não liga.", -2, time(10), diego, prioridade="alta")
+        os_("manutencao", "agendada", 5, "Painel do equipamento não liga.", -2, time(10), diego, prioridade="alta",
+            cobrar=True)
         # Hoje
         os_("instalacao", "andamento", 1, "Ampliar o serviço para o depósito.", 0, time(8, 30), marcos)
         os_("visita", "agendada", 8, "Orçamento para atender a área externa.", 0, time(14), diego)
@@ -416,7 +425,7 @@ class Command(BaseCommand):
         os_("instalacao", "agendada", 18, "Cliente novo: instalação completa.", 9, time(14), marcos,
             prioridade="urgente")
         os_("manutencao", "agendada", 13, "Equipamento externo com funcionamento fraco.", 11, time(10), diego)
-        # Sem dia marcado
+        # Sem dia marcado: Pendente (esperando alguém marcar o dia)
         os_("manutencao", "pendente", 2, "Equipamento da recepção com defeito. Aguardando peça do fornecedor.", tecnico=marcos)
-        os_("visita", "aberta", 16, "Cliente pediu visita para conhecer outro serviço.")
-        os_("manutencao", "aberta", 6, "Sistema do cliente fora do ar desde ontem.", prioridade="alta")
+        os_("visita", "pendente", 16, "Cliente pediu visita para conhecer outro serviço.")
+        os_("manutencao", "pendente", 6, "Sistema do cliente fora do ar desde ontem.", prioridade="alta")

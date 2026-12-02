@@ -18,12 +18,11 @@
       {% if atrasada %}<span class="selo selo-divergente">Atrasada</span>
       {% elif os.situacao == "concluida" %}<span class="selo selo-confirmado">Concluída</span>
       {% elif os.situacao == "cancelada" %}<span class="selo selo-aberto">Cancelada</span>
-      {% elif os.situacao == "pendente" %}<span class="selo selo-a_confirmar">Pendente (peça ou cliente)</span>
+      {% elif os.situacao == "pendente" %}<span class="selo selo-a_confirmar">Pendente</span>
       {% elif os.situacao == "andamento" %}<span class="selo selo-admin">Em andamento</span>
-      {% elif os.situacao == "agendada" %}<span class="selo selo-perfil">Agendada</span>
-      {% else %}<span class="selo selo-a_confirmar">Aguardando data</span>{% endif %}
+      {% else %}<span class="selo selo-perfil">Agendada</span>{% endif %}
       · Prioridade {{ os.get_prioridade_display|lower }}
-      · aberta em {{ os.criado_em|date:"d/m/Y" }}{% if os.aberta_por %} por {{ os.aberta_por.get_full_name|default:os.aberta_por.username }}{% endif %}
+      · aberta em {{ os.criado_em|date:"d/m/Y" }}{% if os.criado_por %} por {{ os.criado_por.get_full_name|default:os.criado_por.username }}{% endif %}
     </p>
   </div>
   <div class="acoes">
@@ -35,11 +34,12 @@
 <div class="os-grade">
   <div>
     <div class="cartao">
-      <div class="cartao-topo"><h3>Pedido</h3></div>
-      <p class="os-texto">{{ os.motivo|linebreaksbr }}</p>
+      <div class="cartao-topo"><h3>Problema relatado</h3></div>
+      <p class="os-texto">{{ os.problema_relatado|linebreaksbr }}</p>
       <dl class="dados">
         <div><dt>Dia marcado</dt><dd>{% if os.data_agendada %}{{ os.data_agendada|date:"l, d/m/Y"|capfirst }}{% if os.hora_agendada %} às {{ os.hora_agendada|time:"H:i" }}{% endif %}{% else %}<span class="pendente">ainda sem dia</span>{% endif %}</dd></div>
         <div><dt>Técnico</dt><dd>{% if os.tecnico_responsavel %}{{ os.nome_tecnico }}{% else %}<span class="pendente">a definir</span>{% endif %}</dd></div>
+        <div><dt>Prevista cobrança</dt><dd>{{ os.prevista_cobranca|yesno:"Sim, o Financeiro avalia,Não" }}</dd></div>
         {% if os.repetir_meses %}<div><dt>Repete</dt><dd>a cada {{ os.repetir_meses }} mes{{ os.repetir_meses|pluralize:"es" }}</dd></div>{% endif %}
         {% if os.anterior %}<div><dt>Veio da</dt><dd><a href="{% url 'cadastro:os_ficha' os.anterior.pk %}">OS {{ os.anterior.numero }}</a></dd></div>{% endif %}
         {% for s in seguintes %}<div><dt>Próxima</dt><dd><a href="{% url 'cadastro:os_ficha' s.pk %}">OS {{ s.numero }}</a>{% if s.data_agendada %} · {{ s.data_agendada|date:"d/m/Y" }}{% endif %}</dd></div>{% endfor %}
@@ -47,10 +47,18 @@
     </div>
 
     <div class="cartao">
-      <div class="cartao-topo"><h3>O que foi feito</h3></div>
-      {% if os.solucao %}
-        <p class="os-texto">{{ os.solucao|linebreaksbr }}</p>
+      <div class="cartao-topo"><h3>Serviço realizado</h3></div>
+      {% if os.servico_realizado %}
+        <p class="os-texto">{{ os.servico_realizado|linebreaksbr }}</p>
         {% if os.data_conclusao %}<p class="sub">Concluída em {{ os.data_conclusao|date:"d/m/Y" }}.</p>{% endif %}
+        <dl class="dados">
+          <div><dt>Atendimento</dt><dd>
+            {% if os.inicio or os.fim %}
+              {% if os.inicio %}das {{ os.inicio|time:"H:i" }}{% else %}início <span class="pendente">não registrado</span>{% endif %}
+              {% if os.fim %}às {{ os.fim|time:"H:i" }}{% else %}· fim <span class="pendente">não registrado</span>{% endif %}
+            {% else %}<span class="pendente">horário não registrado</span>{% endif %}
+          </dd></div>
+        </dl>
       {% elif os.aberta %}
         <p class="vazio">Ainda não foi feito. Depois do atendimento, use <a href="{% url 'cadastro:os_concluir' os.pk %}">Concluir</a> e conte o que foi feito.</p>
       {% else %}

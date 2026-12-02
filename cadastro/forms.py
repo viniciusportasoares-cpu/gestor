@@ -651,11 +651,11 @@ class OrdemServicoForm(forms.ModelForm):
 
     class Meta:
         model = OrdemServico
-        fields = ["tipo", "prioridade", "situacao", "instalacao", "cliente", "motivo",
-                  "data_agendada", "hora_agendada", "tecnico_responsavel", "repetir_meses"]
+        fields = ["tipo", "prioridade", "situacao", "instalacao", "cliente", "problema_relatado",
+                  "data_agendada", "hora_agendada", "tecnico_responsavel", "prevista_cobranca", "repetir_meses"]
         widgets = {
             "data_agendada": CampoData(), "hora_agendada": CampoHora(),
-            "motivo": forms.Textarea(attrs={"rows": 4}),
+            "problema_relatado": forms.Textarea(attrs={"rows": 4}),
         }
         # EscolhaUsuario: mostra o nome da pessoa na lista, não o login
         field_classes = {"instalacao": EscolhaInstalacao, "tecnico_responsavel": EscolhaUsuario}
@@ -669,7 +669,7 @@ class OrdemServicoForm(forms.ModelForm):
         self.fields["cliente"].help_text = "Só precisa escolher se a conta ficou vazia."
         # Versão genérica (demonstração): exemplo sem termos de alarme
         if getattr(settings, "SISTEMA_GENERICO", False):
-            self.fields["motivo"].help_text = "Ex.: Equipamento parando de funcionar; instalar 4 pontos novos."
+            self.fields["problema_relatado"].help_text = "Ex.: Equipamento parando de funcionar; instalar 4 pontos novos."
         # Tipo: só os ativos. Se esta OS já tem um tipo que foi desativado, ele continua na lista
         tipos = TipoOS.objects.filter(ativo=True)
         if self.instance.tipo_id:
@@ -689,7 +689,8 @@ class OrdemServicoForm(forms.ModelForm):
             c for c in SituacaoOS.choices
             if c[0] != SituacaoOS.CONCLUIDA or self.instance.situacao == SituacaoOS.CONCLUIDA
         ]
-        self.fields["situacao"].help_text = "Para concluir, use o botão Concluir na ficha da OS."
+        self.fields["situacao"].help_text = ("Sem dia marcado, a OS fica Pendente. "
+                                             "Para concluir, use o botão Concluir na ficha da OS.")
 
     def clean(self):
         dados = super().clean()
@@ -700,8 +701,14 @@ class OrdemServicoForm(forms.ModelForm):
             dados["cliente"] = inst.cliente
         elif not cliente:
             self.add_error("instalacao", "Escolha a conta (ou o cliente, se ele ainda não tem conta).")
-        # Marcou o dia e ainda estava "aguardando data": passa para agendada sozinho
-        if dados.get("data_agendada") and dados.get("situacao") == SituacaoOS.ABERTA:
+        # Situação conforme o dia marcado (decisão B):
+        #   sem dia e "Agendada"          -> Pendente (não dá para estar agendada sem dia)
+        #   era Pendente SEM dia e ganhou -> Agendada (alguém acabou de marcar o dia)
+        # Pendente que já tinha dia (passou da data) se remarca pelo botão Remarcar (passo 5).
+        situacao, dia = dados.get("situacao"), dados.get("data_agendada")
+        if not dia and situacao == SituacaoOS.AGENDADA:
+            dados["situacao"] = SituacaoOS.PENDENTE
+        elif dia and situacao == SituacaoOS.PENDENTE and not self.instance.data_agendada:
             dados["situacao"] = SituacaoOS.AGENDADA
         return dados
 
@@ -716,5 +723,23 @@ class TipoOSForm(forms.ModelForm):
 
 class ConcluirOSForm(forms.Form):
     data_conclusao = forms.DateField(label="Concluída em", widget=CampoData())
-    solucao = forms.CharField(label="O que foi feito", widget=forms.Textarea(attrs={"rows": 4}),
-                              help_text="Ex.: troquei o sensor da cozinha e testei com a central.")
+    # Horários reais (opcionais): se ninguém anotou, ficam "não registrado".
+    # Na etapa 6 eles vêm sozinhos dos botões Iniciar/Concluir do celular.
+    hora_inicio = forms.TimeField(label="Começou às", required=False, widget=CampoHora(),
+                                  help_text="Deixe vazio se ninguém anotou.")
+    hora_fim = forms.TimeField(label="Terminou às", required=False, widget=CampoHora())
+    servico_realizado = forms.CharField(label="Serviço realizado", widget=forms.Textarea(attrs={"rows": 4}),
+                                        help_text="Ex.: troquei o sensor da cozinha e testei com a central.")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Versão genérica (demonstração): exemplo sem termos de alarme
+        if getattr(settings, "SISTEMA_GENERICO", False):
+            self.fields["servico_realizado"].help_text = "Ex.: troquei a peça com defeito e testei com o cliente."
+
+    def clean(self):
+        dados = super().clean()
+        inicio, fim = dados.get("hora_inicio"), dados.get("hora_fim")
+        if inicio and fim and fim <= inicio:
+            self.add_error("hora_fim", "Precisa ser depois da hora em que começou.")
+        return dados
